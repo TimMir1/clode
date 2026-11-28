@@ -64,12 +64,13 @@
     <button id="shot" class="txt main">📷 Последний скрин</button>
     <button id="gallery" class="txt">🖼 Из галереи</button>
     <button id="blank" class="txt">⬜ Чистый лист</button>
+    <button id="board" class="txt">🧩 Доска</button>
     <span style="flex:1"></span>
     <button id="save" class="txt">💾 Сохранить</button>
     <button id="share" class="txt main">📤 Отправить</button>
   </div>
 </div>
-<input id="file" type="file" accept="image/*">
+<input id="file" type="file" accept="image/*" multiple>
 <div id="toast"></div>
 
 <script>
@@ -82,6 +83,8 @@ let tool = 'pen', color = COLORS[0], size = 6;
 let bg = null;                 // подложка (картинка или canvas)
 let ops = [], hist = [], hpos = 0;
 let cur = null, dirty = false;
+let board = false, imgSeq = 0, bgVer = 0, exporting = false;
+const IMGS = {};   // картинки на доске
 let base = 1, z = 1, panX = 0, panY = 0;   // вид
 
 // ---------- UI ----------
@@ -94,6 +97,7 @@ COLORS.forEach((c, i) => {
 function setTool(t) {
   tool = t; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === t)); hideText();
   cv.style.cursor = t === 'move' ? 'grab' : 'crosshair';
+  render();
   if (t === 'crop') toast('Выдели рамкой участок, который оставить');
   if (t === 'blur') toast('Выдели рамкой, что замазать');
 }
@@ -132,9 +136,9 @@ stage.addEventListener('wheel', e => {
 addEventListener('resize', () => { if (!bg && !ops.length) blank(); else fit(); });
 
 // ---------- холст и история ----------
-function snapshot() { return { ops: ops.slice(), bg, w: cv.width, h: cv.height }; }
+function snapshot() { return { ops: ops.slice(), bg, w: cv.width, h: cv.height, board }; }
 function restore(s) {
-  ops = s.ops.slice(); bg = s.bg;
+  ops = s.ops.slice(); bg = s.bg; board = s.board;
   if (cv.width !== s.w || cv.height !== s.h) { cv.width = s.w; cv.height = s.h; resetView(); }
   render();
 }
@@ -144,10 +148,10 @@ function commit(reset) {
 }
 document.getElementById('undo').onclick = () => { if (hpos > 0) restore(hist[--hpos]); };
 document.getElementById('redo').onclick = () => { if (hpos < hist.length - 1) restore(hist[++hpos]); };
-document.getElementById('clear').onclick = () => { if (ops.length) { ops = []; commit(); render(); } };
+document.getElementById('clear').onclick = () => { const k = ops.filter(o => o.t === 'img'); if (ops.length !== k.length) { ops = k; commit(); render(); } };
 
 function blank() {
-  bg = null; ops = [];
+  bg = null; ops = []; board = false; bgVer++;
   const W = Math.max(300, stage.clientWidth - 20), H = Math.max(200, stage.clientHeight - 20);
   const k = Math.min(2, devicePixelRatio || 1);
   cv.width = Math.round(W * k); cv.height = Math.round(H * k);
@@ -156,7 +160,7 @@ function blank() {
 function loadImage(src) {
   const im = new Image();
   im.onload = () => {
-    bg = im; ops = []; cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    bg = im; ops = []; board = false; bgVer++; cv.width = im.naturalWidth; cv.height = im.naturalHeight;
     commit(true); resetView(); render();
     document.getElementById('shot').classList.remove('on');
   };
@@ -164,19 +168,50 @@ function loadImage(src) {
   im.src = src;
 }
 
+// ---------- доска: несколько скринов на одном листе ----------
+const BW = 2400, COLW = 1100, GAP = 60;
+function newBoard() {
+  bg = null; ops = []; board = true; bgVer++;
+  cv.width = BW; cv.height = 1500;
+  commit(true); resetView(); render();
+  toast('Доска: каждый новый скрин сам ляжет сюда. ✋ — двигать, тянуть за угол — размер');
+}
+function addToBoard(src) {
+  const im = new Image();
+  im.onload = () => {
+    const id = ++imgSeq; IMGS[id] = im;
+    const w = COLW, h = Math.round(im.naturalHeight * COLW / im.naturalWidth);
+    const colH = [GAP, GAP];
+    ops.filter(o => o.t === 'img').forEach(o => { const c = o.x + o.w / 2 < BW / 2 ? 0 : 1; colH[c] = Math.max(colH[c], o.y + o.h + GAP); });
+    const col = colH[0] <= colH[1] ? 0 : 1;
+    const x = col ? GAP * 2 + COLW : GAP, y = colH[col];
+    ops.push({ t: 'img', id, x, y, w, h });
+    if (y + h + GAP > cv.height) { cv.width = BW; cv.height = y + h + GAP; resetView(); }
+    commit(); render();
+    toast(`Скрин добавлен на доску (${ops.filter(o => o.t === 'img').length})`);
+  };
+  im.onerror = () => toast('Не удалось открыть картинку');
+  im.src = src;
+}
+function openImage(src) { if (board) addToBoard(src); else loadImage(src); }
+document.getElementById('board').onclick = newBoard;
+
 // мозаика для замазывания
-let pix = null, pixFor = undefined, pixW = 0;
+let pix = null, pixKey = '';
 function getPix() {
-  if (pix && pixFor === bg && pixW === cv.width) return pix;
+  const key = bgVer + '|' + cv.width + 'x' + cv.height + '|' + ops.filter(o => o.t === 'img').map(o => [o.id, o.x | 0, o.y | 0, o.w | 0].join(',')).join(';');
+  if (pix && pixKey === key) return pix;
+  const full = document.createElement('canvas'); full.width = cv.width; full.height = cv.height;
+  const fc = full.getContext('2d'); drawBase(fc);
   const blk = Math.max(12, Math.round(cv.width / 60));
   const sw = Math.max(1, Math.ceil(cv.width / blk)), sh = Math.max(1, Math.ceil(cv.height / blk));
   const small = document.createElement('canvas'); small.width = sw; small.height = sh;
   const sc = small.getContext('2d');
-  if (bg) sc.drawImage(bg, 0, 0, sw, sh); else { sc.fillStyle = '#9a9a9a'; sc.fillRect(0, 0, sw, sh); }
+  sc.drawImage(full, 0, 0, sw, sh);
   pix = document.createElement('canvas'); pix.width = cv.width; pix.height = cv.height;
   const pc = pix.getContext('2d'); pc.imageSmoothingEnabled = false;
   pc.drawImage(small, 0, 0, sw, sh, 0, 0, sw * blk, sh * blk);
-  pixFor = bg; pixW = cv.width; return pix;
+  pixKey = key; return pix;
 }
 
 // ---------- отрисовка ----------
@@ -225,6 +260,17 @@ function drawOp(o) {
   }
   ctx.restore();
 }
+function drawImg(c, o) {
+  const im = IMGS[o.id]; if (!im) return;
+  c.save(); c.shadowColor = 'rgba(0,0,0,.25)'; c.shadowBlur = 18; c.shadowOffsetY = 6;
+  c.drawImage(im, o.x, o.y, o.w, o.h); c.restore();
+}
+function drawBase(c) {
+  if (bg) c.drawImage(bg, 0, 0);
+  else { c.fillStyle = board ? '#e9ecf2' : '#fff'; c.fillRect(0, 0, cv.width, cv.height); }
+  ops.filter(o => o.t === 'img').forEach(o => drawImg(c, o));
+}
+function handleSize() { return Math.max(28, cv.width / 50); }
 function drawCropFrame(o) {
   const b = box(o);
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)';
@@ -234,14 +280,22 @@ function drawCropFrame(o) {
 }
 function render() {
   ctx.clearRect(0, 0, cv.width, cv.height);
-  if (bg) ctx.drawImage(bg, 0, 0); else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); }
-  ops.filter(o => o.t === 'blur').forEach(drawOp);        // замазка всегда под пометками
-  ops.filter(o => o.t !== 'blur').forEach(drawOp);
+  drawBase(ctx);
+  ops.filter(o => o.t === 'blur').forEach(drawOp);        // замазка над скринами, под пометками
+  ops.filter(o => o.t !== 'blur' && o.t !== 'img').forEach(drawOp);
+  if (tool === 'move' && !exporting) {                     // уголки для изменения размера
+    const hs = handleSize();
+    ops.filter(o => o.t === 'img').forEach(o => {
+      ctx.fillStyle = '#5b6cff'; ctx.fillRect(o.x + o.w - hs, o.y + o.h - hs, hs, hs);
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(o.x + o.w - hs, o.y + o.h - hs, hs, hs);
+    });
+  }
   if (cur) { if (cur.t === 'crop') drawCropFrame(cur); else drawOp(cur); }
 }
 
 // ---------- попадание и сдвиг ----------
 function hit(o, x, y) {
+  if (o.t === 'img') return x >= o.x && x <= o.x + o.w && y >= o.y && y <= o.y + o.h;
   const d = Math.max(14, lw(o) * 2);
   if (o.pts) { for (let i = 0; i < o.pts.length; i += 2) if (Math.hypot(o.pts[i] - x, o.pts[i + 1] - y) < d) return true; return false; }
   if (o.t === 'num') return Math.hypot(o.x - x, o.y - y) < numR(o) + 6;
@@ -285,14 +339,19 @@ cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   const [x, y] = pos(e);
   if (tool === 'text') { showText(e, x, y); return; }
-  if (tool === 'eraser') { erasing = true; eraseAt(x, y); return; }
+  if (tool === 'eraser') { erasing = true; eraseAt(x, y, true); return; }
   if (tool === 'num') {
     const n = ops.filter(o => o.t === 'num').reduce((m, o) => Math.max(m, o.n), 0) + 1;
     ops.push({ t: 'num', color, size, x, y, n }); commit(); render(); return;
   }
   if (tool === 'move') {
-    for (let i = ops.length - 1; i >= 0; i--) if (hit(ops[i], x, y)) {
-      ops[i] = shifted(ops[i], 0, 0); drag = { i, x, y, moved: false }; cv.style.cursor = 'grabbing'; return;
+    const order = [];
+    for (let i = ops.length - 1; i >= 0; i--) if (ops[i].t !== 'img') order.push(i);
+    for (let i = ops.length - 1; i >= 0; i--) if (ops[i].t === 'img') order.push(i);
+    for (const i of order) if (hit(ops[i], x, y)) {
+      const o = ops[i], hs = handleSize();
+      const resize = o.t === 'img' && x > o.x + o.w - hs * 1.5 && y > o.y + o.h - hs * 1.5;
+      ops[i] = shifted(o, 0, 0); drag = { i, x, y, moved: false, resize }; cv.style.cursor = 'grabbing'; return;
     }
     drag = { pan: true, cx: e.clientX, cy: e.clientY, px: panX, py: panY }; cv.style.cursor = 'grabbing'; return;
   }
@@ -302,7 +361,17 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   if (drag && drag.pan) { panX = drag.px + e.clientX - drag.cx; panY = drag.py + e.clientY - drag.cy; layout(); return; }
   const [x, y] = pos(e);
-  if (drag) { ops[drag.i] = shifted(ops[drag.i], x - drag.x, y - drag.y); drag.x = x; drag.y = y; drag.moved = true; render(); return; }
+  if (drag && drag.resize) {
+    const o = ops[drag.i], k = o.h / o.w;
+    o.w = Math.max(150, o.w + x - drag.x); o.h = o.w * k;
+    if (o.y + o.h + GAP > cv.height && board) { cv.height = Math.ceil(o.y + o.h + GAP); fit(); }
+    drag.x = x; drag.y = y; drag.moved = true; render(); return;
+  }
+  if (drag) {
+    const o = shifted(ops[drag.i], x - drag.x, y - drag.y); ops[drag.i] = o; drag.x = x; drag.y = y; drag.moved = true;
+    if (board && o.t === 'img' && o.y + o.h + GAP > cv.height) { cv.height = Math.ceil(o.y + o.h + GAP); fit(); }
+    render(); return;
+  }
   if (erasing) { eraseAt(x, y); return; }
   if (!cur) return;
   if (cur.pts) { const p = cur.pts; if (Math.hypot(p[p.length - 2] - x, p[p.length - 1] - y) > 1.5) p.push(x, y); }
@@ -321,8 +390,11 @@ function endDraw() {
 }
 cv.addEventListener('pointerup', endDraw);
 cv.addEventListener('pointercancel', endDraw);
-function eraseAt(x, y) {
-  const n = ops.length; ops = ops.filter(o => !hit(o, x, y));
+function eraseAt(x, y, click) {
+  const n = ops.length; ops = ops.filter(o => o.t === 'img' || !hit(o, x, y));
+  if (ops.length === n && click) {          // по пустому месту скрина — удалить сам скрин
+    for (let i = ops.length - 1; i >= 0; i--) if (ops[i].t === 'img' && hit(ops[i], x, y)) { ops.splice(i, 1); erasing = false; break; }
+  }
   if (ops.length !== n) { commit(); render(); }
 }
 
@@ -348,11 +420,14 @@ ti.addEventListener('keydown', e => { if (e.key === 'Enter') addText(); });
 document.getElementById('blank').onclick = () => { blank(); toast('Чистый лист'); };
 document.getElementById('gallery').onclick = () => document.getElementById('file').click();
 document.getElementById('file').onchange = e => {
-  const f = e.target.files[0]; if (!f) return;
-  const r = new FileReader(); r.onload = () => loadImage(r.result); r.readAsDataURL(f); e.target.value = '';
+  const files = [...e.target.files]; if (!files.length) return;
+  if (files.length > 1 && !board) newBoard();
+  files.forEach(f => { const r = new FileReader(); r.onload = () => openImage(r.result); r.readAsDataURL(f); });
+  e.target.value = '';
 };
 // приложение само зовёт это, когда в очках появился новый скрин
 window.onNewShot = () => {
+  if (board) { const res = A && A.latestScreenshot(); if (res && res !== 'NOPERM') addToBoard(res); return; }
   if (dirty && ops.length) { toast('Новый скрин! Нажми 📷, чтобы открыть'); document.getElementById('shot').classList.add('on'); return; }
   const res = A && A.latestScreenshot();
   if (res && res !== 'NOPERM') { loadImage(res); toast('Новый скрин — рисуй!'); }
@@ -363,11 +438,12 @@ document.getElementById('shot').onclick = () => {
   const res = A.latestScreenshot();
   if (res === 'NOPERM') toast('Разреши доступ к фото и нажми ещё раз');
   else if (!res) toast('Скринов не нашёл. Сделай скрин: кнопка Meta + курок');
+  else if (board) addToBoard(res);
   else { loadImage(res); toast('Открыл последний скрин'); }
 };
 
 // ---------- сохранить / отправить ----------
-function png() { hideText(); cur = null; render(); dirty = false; return cv.toDataURL('image/png'); }
+function png() { hideText(); cur = null; exporting = true; render(); const u = cv.toDataURL('image/png'); exporting = false; render(); dirty = false; return u; }
 function stamp() { const d = new Date(), z2 = n => String(n).padStart(2, '0'); return `zametka_${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}_${z2(d.getHours())}${z2(d.getMinutes())}${z2(d.getSeconds())}.png`; }
 document.getElementById('save').onclick = () => {
   const url = png();
