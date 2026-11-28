@@ -69,7 +69,7 @@ const COLORS = ['#ff2d2d','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2','#00
 let tool = 'pen', color = COLORS[0], size = 6;
 let bg = null;          // картинка-подложка
 let ops = [], hist = [[]], hpos = 0;
-let cur = null, scale = 1;
+let cur = null, scale = 1, dirty = false;
 
 // ---------- UI ----------
 const colorsEl = document.getElementById('colors');
@@ -145,7 +145,8 @@ function render() {
   ops.forEach(drawOp); if (cur) drawOp(cur);
 }
 function commit(reset) {
-  if (reset) { hist = [[]]; hpos = 0; return; }
+  if (reset) { hist = [[]]; hpos = 0; dirty = false; return; }
+  dirty = true;
   hist = hist.slice(0, hpos + 1); hist.push(ops.slice()); hpos = hist.length - 1;
 }
 document.getElementById('undo').onclick = () => { if (hpos > 0) { hpos--; ops = hist[hpos].slice(); render(); } };
@@ -218,7 +219,14 @@ document.getElementById('file').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
   const r = new FileReader(); r.onload = () => loadImage(r.result); r.readAsDataURL(f); e.target.value = '';
 };
+// приложение само зовёт это, когда в очках появился новый скрин
+window.onNewShot = () => {
+  if (dirty && ops.length) { toast('Новый скрин! Нажми 📷, чтобы открыть'); document.getElementById('shot').classList.add('on'); return; }
+  const res = A && A.latestScreenshot();
+  if (res && res !== 'NOPERM') { loadImage(res); toast('Новый скрин — рисуй!'); }
+};
 document.getElementById('shot').onclick = () => {
+  document.getElementById('shot').classList.remove('on');
   if (!A) { toast('Работает в приложении. Тут — «Из галереи»'); return; }
   const res = A.latestScreenshot();
   if (res === 'NOPERM') toast('Разреши доступ к фото и нажми ещё раз');
@@ -227,7 +235,8 @@ document.getElementById('shot').onclick = () => {
 };
 
 // ---------- сохранить / отправить ----------
-function png() { hideText(); render(); return cv.toDataURL('image/png'); }
+function png() { dirty = false; return pngRaw(); }
+function pngRaw() { hideText(); render(); return cv.toDataURL('image/png'); }
 function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `zametka_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`; }
 document.getElementById('save').onclick = () => {
   const url = png();

@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
 import android.webkit.JavascriptInterface
@@ -21,6 +23,39 @@ import java.io.FileOutputStream
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private var fileCb: ValueCallback<Array<Uri>>? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastSeen = 0L
+    private var pageReady = false
+
+    // следим за новыми скринами, пока окно открыто
+    private val poll = object : Runnable {
+        override fun run() { checkNewShot(); handler.postDelayed(this, 1500) }
+    }
+
+    private fun newestStamp(): Long {
+        if (!hasPerm()) return 0L
+        latestFile()?.let { return it.lastModified() }
+        return try {
+            contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Images.Media.DATE_ADDED), null, null,
+                MediaStore.Images.Media.DATE_ADDED + " DESC")?.use { c -> if (c.moveToFirst()) c.getLong(0) * 1000 else 0L } ?: 0L
+        } catch (e: Exception) { 0L }
+    }
+
+    private fun checkNewShot() {
+        if (!pageReady) return
+        val t = newestStamp()
+        if (t > lastSeen) {
+            val fresh = System.currentTimeMillis() - t < 10 * 60 * 1000
+            lastSeen = t
+            getPreferences(MODE_PRIVATE).edit().putLong("lastSeen", t).apply()
+            if (fresh) web.evaluateJavascript("window.onNewShot && window.onNewShot()", null)
+        }
+    }
+
+    override fun onResume() { super.onResume(); handler.post(poll) }
+    override fun onPause() { super.onPause(); handler.removeCallbacks(poll) }
+    override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f) checkNewShot() }
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -36,6 +71,10 @@ class MainActivity : Activity() {
                 return try { startActivityForResult(Intent.createChooser(i, "Картинка"), 7); true }
                 catch (e: Exception) { fileCb = null; false }
             }
+        }
+        lastSeen = getPreferences(MODE_PRIVATE).getLong("lastSeen", 0L)
+        web.webViewClient = object : android.webkit.WebViewClient() {
+            override fun onPageFinished(v: WebView?, url: String?) { pageReady = true; checkNewShot() }
         }
         setContentView(web)
         web.loadUrl("file:///android_asset/index.html")
