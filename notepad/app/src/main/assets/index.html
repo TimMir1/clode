@@ -26,6 +26,8 @@
   #zoomLbl{font-size:15px;opacity:.8;min-width:48px;text-align:center}
   #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 20px;border-radius:12px;font-size:18px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
   #file{display:none}
+  #hint{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#000b;color:#fff;padding:10px 18px;border-radius:12px;font-size:18px;z-index:6;pointer-events:none;display:none;max-width:90%;text-align:center}
+  #done{display:none;background:#34c759;font-weight:600}
 </style>
 </head>
 <body>
@@ -58,6 +60,7 @@
   </div>
   <div id="stage">
     <canvas id="cv"></canvas>
+    <div id="hint"></div>
     <div id="textBox"><input id="textIn" placeholder="Текст…"><button id="textOk" class="txt">OK</button></div>
   </div>
   <div class="bar bottom">
@@ -65,6 +68,8 @@
     <button id="gallery" class="txt">🖼 Из галереи</button>
     <button id="blank" class="txt">⬜ Чистый лист</button>
     <button id="board" class="txt">🧩 Доска</button>
+    <button id="long" class="txt">📜 Длинный скрин</button>
+    <button id="done" class="txt">✅ Готово</button>
     <span style="flex:1"></span>
     <button id="save" class="txt">💾 Сохранить</button>
     <button id="share" class="txt main">📤 Отправить</button>
@@ -78,7 +83,7 @@ const A = window.Android || null;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const stage = document.getElementById('stage');
 const COLORS = ['#ff2d2d','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2','#000000','#ffffff'];
-const RECTLIKE = { arrow: 1, rect: 1, ellipse: 1, blur: 1, crop: 1 };
+const RECTLIKE = { arrow: 1, rect: 1, ellipse: 1, blur: 1, crop: 1, region: 1 };
 let tool = 'pen', color = COLORS[0], size = 6;
 let bg = null;                 // подложка (картинка или canvas)
 let ops = [], hist = [], hpos = 0;
@@ -193,8 +198,8 @@ function addToBoard(src) {
   im.onerror = () => toast('Не удалось открыть картинку');
   im.src = src;
 }
-function openImage(src) { if (board) addToBoard(src); else loadImage(src); }
-document.getElementById('board').onclick = newBoard;
+function openImage(src) { if (L) longShot(src); else if (board) addToBoard(src); else loadImage(src); }
+document.getElementById('board').onclick = () => { if (L) finishLong(true); newBoard(); };
 
 // мозаика для замазывания
 let pix = null, pixKey = '';
@@ -290,7 +295,7 @@ function render() {
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.strokeRect(o.x + o.w - hs, o.y + o.h - hs, hs, hs);
     });
   }
-  if (cur) { if (cur.t === 'crop') drawCropFrame(cur); else drawOp(cur); }
+  if (cur) { if (cur.t === 'crop' || cur.t === 'region') drawCropFrame(cur); else drawOp(cur); }
 }
 
 // ---------- попадание и сдвиг ----------
@@ -384,6 +389,7 @@ function endDraw() {
   if (!cur) return;
   const o = cur; cur = null;
   if (o.t === 'crop') { doCrop(o); return; }
+  if (o.t === 'region') { setRegion(o); return; }
   const tiny = !o.pts && Math.hypot(o.x2 - o.x1, o.y2 - o.y1) < 4;
   if (!tiny) { ops.push(o); commit(); }
   render();
@@ -417,16 +423,18 @@ document.getElementById('textOk').onclick = addText;
 ti.addEventListener('keydown', e => { if (e.key === 'Enter') addText(); });
 
 // ---------- источники картинки ----------
-document.getElementById('blank').onclick = () => { blank(); toast('Чистый лист'); };
+document.getElementById('blank').onclick = () => { if (L) finishLong(true); blank(); toast('Чистый лист'); };
 document.getElementById('gallery').onclick = () => document.getElementById('file').click();
 document.getElementById('file').onchange = e => {
   const files = [...e.target.files]; if (!files.length) return;
+  if (L) { const fs = files.slice(); const next = () => { const f = fs.shift(); if (!f) return; const r = new FileReader(); r.onload = () => { longShot(r.result, next); }; r.readAsDataURL(f); }; next(); e.target.value = ''; return; }
   if (files.length > 1 && !board) newBoard();
   files.forEach(f => { const r = new FileReader(); r.onload = () => openImage(r.result); r.readAsDataURL(f); });
   e.target.value = '';
 };
 // приложение само зовёт это, когда в очках появился новый скрин
 window.onNewShot = () => {
+  if (L) { const res = A && A.latestScreenshot(); if (res && res !== 'NOPERM') longShot(res); return; }
   if (board) { const res = A && A.latestScreenshot(); if (res && res !== 'NOPERM') addToBoard(res); return; }
   if (dirty && ops.length) { toast('Новый скрин! Нажми 📷, чтобы открыть'); document.getElementById('shot').classList.add('on'); return; }
   const res = A && A.latestScreenshot();
@@ -438,6 +446,7 @@ document.getElementById('shot').onclick = () => {
   const res = A.latestScreenshot();
   if (res === 'NOPERM') toast('Разреши доступ к фото и нажми ещё раз');
   else if (!res) toast('Скринов не нашёл. Сделай скрин: кнопка Meta + курок');
+  else if (L) longShot(res);
   else if (board) addToBoard(res);
   else { loadImage(res); toast('Открыл последний скрин'); }
 };
@@ -460,6 +469,123 @@ document.getElementById('share').onclick = async () => {
     else { const a = document.createElement('a'); a.href = url; a.download = stamp(); a.click(); }
   } catch (e) {}
 };
+
+// ---------- длинный скрин: склейка нескольких скринов при прокрутке ----------
+let L = null;
+const hintEl = document.getElementById('hint'), doneBtn = document.getElementById('done');
+function setHint(t) { hintEl.textContent = t; hintEl.style.display = t ? 'block' : 'none'; }
+function cropCv(src, x, y, w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); c.getContext('2d').drawImage(src, -x, -y); return c; }
+const GK = 0.5;   // сравниваем в половинном размере
+function gray(src) {
+  const W = Math.round((src.naturalWidth || src.width) * GK), H = Math.round((src.naturalHeight || src.height) * GK);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) g[i] = 0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2];
+  return { w: W, h: H, g };
+}
+function diff(A, ax, ay, B, bx, by, w, h, st = 2) {
+  if (ax < 0 || ay < 0 || bx < 0 || by < 0 || ax + w > A.w || bx + w > B.w || ay + h > A.h || by + h > B.h) return Infinity;
+  let s = 0, n = 0;
+  for (let j = 0; j < h; j += st) { const a = (ay + j) * A.w + ax, b = (by + j) * B.w + bx; for (let i = 0; i < w; i += st) { s += Math.abs(A.g[a + i] - B.g[b + i]); n++; } }
+  return s / n;
+}
+function variance(A, x, y, w, h) {
+  let s = 0, s2 = 0, n = 0;
+  for (let j = 0; j < h; j += 2) for (let i = 0; i < w; i += 2) { const v = A.g[(y + j) * A.w + x + i]; s += v; s2 += v * v; n++; }
+  return n ? s2 / n - (s / n) ** 2 : 0;
+}
+function best(A, ax, ay, w, h, B, x0, x1, y0, y1, cx, cy) {
+  let m = { s: Infinity, x: cx, y: cy };
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const d = diff(A, ax, ay, B, x, y, w, h); if (d === Infinity) continue;
+    const sc = d + 0.01 * Math.hypot(x - cx, y - cy);
+    if (sc < m.s) m = { s: sc, x, y, d };
+  }
+  return m;
+}
+function startLong() {
+  board = false; L = { stage: 'first' };
+  doneBtn.style.display = 'inline-block';
+  setHint('Длинный скрин: открой нужное окно в самом верху и сделай скрин (Meta + курок)');
+}
+function finishLong(silent) {
+  L = null; doneBtn.style.display = 'none'; setHint(''); setTool('pen');
+  if (!silent) toast('Длинный скрин готов — можно рисовать и отправлять');
+}
+document.getElementById('long').onclick = startLong;
+doneBtn.onclick = () => finishLong();
+function longShot(src, then) {
+  const im = new Image();
+  im.onload = () => {
+    if (!L) return;
+    if (L.stage === 'first') {
+      L.first = im; bg = im; bgVer++; ops = []; cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+      commit(true); resetView(); render();
+      L.stage = 'region'; setTool('region');
+      setHint('Выдели рамкой само окно приложения — без комнаты и других окон');
+    } else if (L.stage === 'scroll') stitch(im);
+    else toast('Сначала выдели окно рамкой');
+    if (then) then();
+  };
+  im.src = src;
+}
+function setRegion(o) {
+  const b = box(o);
+  const x = Math.max(0, Math.round(b.x)), y = Math.max(0, Math.round(b.y));
+  const w = Math.min(cv.width, Math.round(b.x + b.w)) - x, h = Math.min(cv.height, Math.round(b.y + b.h)) - y;
+  if (!L || w < 80 || h < 120) { toast('Выдели окно побольше'); render(); return; }
+  L.R = { x, y, w, h }; L.prevG = gray(L.first); L.head = null; L.foot = 0;
+  L.parts = [cropCv(L.first, x, y, w, h)]; L.footCv = null; L.stage = 'scroll';
+  setTool('pen'); compose();
+}
+function compose() {
+  const w = L.R.w, H = L.parts.reduce((a, c) => a + c.height, 0) + (L.footCv ? L.footCv.height : 0);
+  const c = document.createElement('canvas'); c.width = w; c.height = H; const x = c.getContext('2d');
+  let y = 0; for (const p of L.parts) { x.drawImage(p, 0, y); y += p.height; }
+  if (L.footCv) x.drawImage(L.footCv, 0, y);
+  bg = c; bgVer++; ops = []; cv.width = c.width; cv.height = c.height; commit(true); resetView(); render();
+  setHint(`Экранов: ${L.parts.length}. Пролистай вниз примерно на полэкрана и сделай ещё скрин. Голову держи ровно. Хватит — ✅ Готово`);
+}
+function stitch(im) {
+  const A = L.prevG, B = gray(im), R = L.R;
+  const r = { x: Math.round(R.x * GK), y: Math.round(R.y * GK), w: Math.round(R.w * GK), h: Math.round(R.h * GK) };
+  // 1) насколько сдвинулось окно (повернул голову) — по верхней полоске окна
+  const hh = Math.max(10, Math.round(r.h * 0.07));
+  const m = best(A, r.x, r.y, r.w, hh, B, r.x - 40, r.x + 40, r.y - 40, r.y + 40, r.x, r.y);
+  let dx = 0, dy = 0; if (m.d !== undefined && m.d < 14) { dx = m.x - r.x; dy = m.y - r.y; }
+  const r1 = { x: r.x + dx, y: r.y + dy };
+  // 2) неподвижные шапка и низ окна (определяем один раз)
+  if (L.head === null) {
+    const rd = (ya, yb) => diff(A, r.x, ya, B, r1.x, yb, r.w, 1, 2);
+    let t = 0; while (t < r.h * 0.4 && rd(r.y + t, r1.y + t) < 5) t++;
+    let f = 0; while (f < r.h * 0.4 && rd(r.y + r.h - 1 - f, r1.y + r.h - 1 - f) < 5) f++;
+    if (t >= r.h * 0.4 - 1 && f >= r.h * 0.4 - 1) { toast('Не вижу прокрутки — пролистай вниз и сделай скрин'); return; }
+    L.head = t; L.foot = f; L.footFull = Math.round(f / GK);
+    if (L.footFull > 0) L.parts[0] = cropCv(L.first, R.x, R.y, R.w, R.h - L.footFull);
+  }
+  // 3) насколько прокрутилось содержимое
+  const zt0 = r.y + L.head, zb0 = r.y + r.h - L.foot, zh = zb0 - zt0;
+  const zt = r1.y + L.head, zb = r1.y + r.h - L.foot;
+  const th = Math.max(8, Math.round(zh * 0.16));
+  let m2 = null, ty = 0;
+  for (const fr of [0.76, 0.62, 0.48, 0.34]) {
+    ty = Math.round(zt0 + zh * fr);
+    if (ty + th > zb0 || variance(A, r.x, ty, r.w, th) < 40) continue;
+    m2 = best(A, r.x, ty, r.w, th, B, r1.x - 2, r1.x + 2, zt, zb - th, r1.x, ty + dy);
+    break;
+  }
+  if (!m2 || m2.d === undefined || m2.d > 16) { toast('Не смог склеить. Пролистай меньше — до половины экрана — и сделай скрин'); return; }
+  const scroll = (ty + dy) - m2.y;
+  if (scroll < 3) { toast('Не вижу прокрутки — пролистай вниз и сделай скрин'); return; }
+  const S = Math.round(scroll / GK);
+  const X = R.x + Math.round(dx / GK), Y = R.y + Math.round(dy / GK);
+  const zbFull = Y + R.h - L.footFull;
+  L.parts.push(cropCv(im, X, zbFull - S, R.w, S));
+  L.footCv = L.footFull > 0 ? cropCv(im, X, Y + R.h - L.footFull, R.w, L.footFull) : null;
+  L.prevG = B; L.R = { x: X, y: Y, w: R.w, h: R.h };
+  compose(); toast('Склеил ✔');
+}
 
 requestAnimationFrame(blank);
 </script>
