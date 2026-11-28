@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Заметка-рисовалка</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#1b1e27;color:#eef;font-family:system-ui,Roboto,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+  #app{display:flex;flex-direction:column;height:100%}
+  .bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;background:#242836;border-bottom:1px solid #313649}
+  .bar.bottom{border-bottom:0;border-top:1px solid #313649}
+  button{border:0;border-radius:12px;background:#323849;color:#fff;font-size:20px;min-width:52px;height:52px;padding:0 12px;cursor:pointer}
+  button.on{background:#5b6cff;box-shadow:0 0 0 2px #9aa6ff inset}
+  button.txt{font-size:17px}
+  button.main{background:linear-gradient(135deg,#6a5cff,#2fb7ff);font-weight:600}
+  .sep{width:1px;height:36px;background:#3a4055;margin:0 4px}
+  .sw{width:40px;height:40px;min-width:40px;border-radius:50%;padding:0;border:3px solid transparent}
+  .sw.on{border-color:#fff;box-shadow:0 0 0 2px #5b6cff}
+  input[type=range]{width:120px;height:40px}
+  #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#11131a}
+  canvas{touch-action:none;background:#fff;box-shadow:0 4px 30px #0008}
+  #textBox{position:absolute;display:none;gap:6px;background:#242836;padding:8px;border-radius:12px;z-index:5}
+  #textBox input{font-size:20px;padding:8px;border-radius:8px;border:0;width:260px}
+  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 20px;border-radius:12px;font-size:18px;opacity:0;transition:opacity .3s;pointer-events:none}
+  #file{display:none}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <button data-tool="pen" class="on" title="Ручка">✏️</button>
+    <button data-tool="marker" title="Маркер">🖍</button>
+    <button data-tool="arrow" title="Стрелка">➡️</button>
+    <button data-tool="rect" title="Рамка">▭</button>
+    <button data-tool="ellipse" title="Круг">◯</button>
+    <button data-tool="text" title="Текст">T</button>
+    <button data-tool="eraser" title="Ластик (стирает линию целиком)">🧽</button>
+    <span class="sep"></span>
+    <span id="colors" style="display:flex;gap:6px"></span>
+    <span class="sep"></span>
+    <input id="size" type="range" min="2" max="30" value="6" title="Толщина">
+    <span class="sep"></span>
+    <button id="undo" title="Отменить">↶</button>
+    <button id="redo" title="Вернуть">↷</button>
+    <button id="clear" title="Стереть рисунок">🗑</button>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="textBox"><input id="textIn" placeholder="Текст…"><button id="textOk" class="txt">OK</button></div>
+  </div>
+  <div class="bar bottom">
+    <button id="shot" class="txt main">📷 Последний скрин</button>
+    <button id="gallery" class="txt">🖼 Из галереи</button>
+    <button id="blank" class="txt">⬜ Чистый лист</button>
+    <span style="flex:1"></span>
+    <button id="save" class="txt">💾 Сохранить</button>
+    <button id="share" class="txt main">📤 Отправить</button>
+  </div>
+</div>
+<input id="file" type="file" accept="image/*">
+<div id="toast"></div>
+
+<script>
+const A = window.Android || null;
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const stage = document.getElementById('stage');
+const COLORS = ['#ff2d2d','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2','#000000','#ffffff'];
+let tool = 'pen', color = COLORS[0], size = 6;
+let bg = null;          // картинка-подложка
+let ops = [], hist = [[]], hpos = 0;
+let cur = null, scale = 1;
+
+// ---------- UI ----------
+const colorsEl = document.getElementById('colors');
+COLORS.forEach((c, i) => {
+  const b = document.createElement('button'); b.className = 'sw' + (i ? '' : ' on'); b.style.background = c;
+  b.onclick = () => { color = c; colorsEl.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === b)); };
+  colorsEl.appendChild(b);
+});
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+  tool = b.dataset.tool; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b)); hideText();
+});
+document.getElementById('size').oninput = e => size = +e.target.value;
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
+
+// ---------- холст ----------
+function setupCanvas(w, h) { cv.width = w; cv.height = h; fit(); render(); }
+function fit() {
+  const W = stage.clientWidth - 20, H = stage.clientHeight - 20;
+  scale = Math.min(W / cv.width, H / cv.height);
+  cv.style.width = cv.width * scale + 'px'; cv.style.height = cv.height * scale + 'px';
+}
+addEventListener('resize', () => { if (!bg && !ops.length) blank(); else fit(); });
+function blank() {
+  bg = null; ops = []; commit(true);
+  const W = Math.max(300, stage.clientWidth - 20), H = Math.max(200, stage.clientHeight - 20);
+  const k = Math.min(2, devicePixelRatio || 1);
+  setupCanvas(Math.round(W * k), Math.round(H * k));
+}
+function loadImage(src) {
+  const im = new Image();
+  im.onload = () => { bg = im; ops = []; commit(true); setupCanvas(im.naturalWidth, im.naturalHeight); };
+  im.onerror = () => toast('Не удалось открыть картинку');
+  im.src = src;
+}
+
+// ---------- рисование ----------
+function lw(o) { return o.size * Math.max(1, cv.width / 1200); }
+function drawOp(o) {
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = o.color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = lw(o);
+  if (o.t === 'pen' || o.t === 'marker') {
+    if (o.t === 'marker') { ctx.globalAlpha = 0.35; ctx.lineWidth = lw(o) * 3.5; ctx.lineCap = 'square'; }
+    const p = o.pts; ctx.beginPath(); ctx.moveTo(p[0], p[1]);
+    if (p.length === 2) ctx.lineTo(p[0] + 0.1, p[1]);
+    for (let i = 2; i < p.length - 2; i += 2) { const mx = (p[i] + p[i + 2]) / 2, my = (p[i + 1] + p[i + 3]) / 2; ctx.quadraticCurveTo(p[i], p[i + 1], mx, my); }
+    if (p.length > 2) ctx.lineTo(p[p.length - 2], p[p.length - 1]);
+    ctx.stroke();
+  } else if (o.t === 'arrow') {
+    const { x1, y1, x2, y2 } = o, a = Math.atan2(y2 - y1, x2 - x1), hl = Math.max(18, lw(o) * 4);
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - hl * Math.cos(a - 0.45), y2 - hl * Math.sin(a - 0.45));
+    ctx.lineTo(x2 - hl * Math.cos(a + 0.45), y2 - hl * Math.sin(a + 0.45));
+    ctx.closePath(); ctx.fill();
+  } else if (o.t === 'rect') {
+    ctx.strokeRect(Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1));
+  } else if (o.t === 'ellipse') {
+    ctx.beginPath();
+    ctx.ellipse((o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2, Math.abs(o.x2 - o.x1) / 2 + 0.1, Math.abs(o.y2 - o.y1) / 2 + 0.1, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (o.t === 'text') {
+    const fs = Math.max(16, lw(o) * 5);
+    ctx.font = `bold ${fs}px system-ui,Roboto,sans-serif`; ctx.textBaseline = 'top';
+    ctx.lineWidth = fs / 6; ctx.strokeStyle = o.color === '#ffffff' ? '#000' : '#fff';
+    ctx.strokeText(o.text, o.x, o.y); ctx.fillText(o.text, o.x, o.y);
+  }
+  ctx.restore();
+}
+function render() {
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (bg) ctx.drawImage(bg, 0, 0); else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); }
+  ops.forEach(drawOp); if (cur) drawOp(cur);
+}
+function commit(reset) {
+  if (reset) { hist = [[]]; hpos = 0; return; }
+  hist = hist.slice(0, hpos + 1); hist.push(ops.slice()); hpos = hist.length - 1;
+}
+document.getElementById('undo').onclick = () => { if (hpos > 0) { hpos--; ops = hist[hpos].slice(); render(); } };
+document.getElementById('redo').onclick = () => { if (hpos < hist.length - 1) { hpos++; ops = hist[hpos].slice(); render(); } };
+document.getElementById('clear').onclick = () => { if (ops.length) { ops = []; commit(); render(); } };
+
+function pos(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; }
+function hit(o, x, y) {
+  const d = Math.max(14, lw(o) * 2);
+  if (o.pts) { for (let i = 0; i < o.pts.length; i += 2) if (Math.hypot(o.pts[i] - x, o.pts[i + 1] - y) < d) return true; return false; }
+  if (o.t === 'text') { const fs = Math.max(16, lw(o) * 5); return x > o.x - d && y > o.y - d && x < o.x + o.text.length * fs * 0.6 + d && y < o.y + fs + d; }
+  const minx = Math.min(o.x1, o.x2) - d, maxx = Math.max(o.x1, o.x2) + d, miny = Math.min(o.y1, o.y2) - d, maxy = Math.max(o.y1, o.y2) + d;
+  if (x < minx || x > maxx || y < miny || y > maxy) return false;
+  if (o.t === 'arrow') { const L = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1; return Math.abs((o.y2 - o.y1) * x - (o.x2 - o.x1) * y + o.x2 * o.y1 - o.y2 * o.x1) / L < d; }
+  return true;
+}
+let erasing = false;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  const [x, y] = pos(e);
+  if (tool === 'text') { showText(e, x, y); return; }
+  if (tool === 'eraser') { erasing = true; eraseAt(x, y); return; }
+  cur = (tool === 'pen' || tool === 'marker') ? { t: tool, color, size, pts: [x, y] } : { t: tool, color, size, x1: x, y1: y, x2: x, y2: y };
+  render();
+});
+cv.addEventListener('pointermove', e => {
+  const [x, y] = pos(e);
+  if (erasing) { eraseAt(x, y); return; }
+  if (!cur) return;
+  if (cur.pts) { const p = cur.pts; if (Math.hypot(p[p.length - 2] - x, p[p.length - 1] - y) > 1.5) p.push(x, y); }
+  else { cur.x2 = x; cur.y2 = y; }
+  render();
+});
+function endDraw() {
+  if (erasing) { erasing = false; return; }
+  if (!cur) return;
+  const tiny = !cur.pts && Math.hypot(cur.x2 - cur.x1, cur.y2 - cur.y1) < 4;
+  if (!tiny) { ops.push(cur); commit(); }
+  cur = null; render();
+}
+cv.addEventListener('pointerup', endDraw);
+cv.addEventListener('pointercancel', endDraw);
+function eraseAt(x, y) {
+  const n = ops.length; ops = ops.filter(o => !hit(o, x, y));
+  if (ops.length !== n) { commit(); render(); }
+}
+
+// ---------- текст ----------
+const tb = document.getElementById('textBox'), ti = document.getElementById('textIn');
+let textAt = null;
+function showText(e, x, y) {
+  textAt = [x, y]; const r = stage.getBoundingClientRect();
+  tb.style.left = Math.min(e.clientX - r.left, r.width - 360) + 'px';
+  tb.style.top = Math.min(e.clientY - r.top, r.height - 70) + 'px';
+  tb.style.display = 'flex'; ti.value = ''; setTimeout(() => ti.focus(), 50);
+}
+function hideText() { tb.style.display = 'none'; textAt = null; }
+function addText() {
+  const t = ti.value.trim();
+  if (t && textAt) { ops.push({ t: 'text', color, size, x: textAt[0], y: textAt[1], text: t }); commit(); render(); }
+  hideText();
+}
+document.getElementById('textOk').onclick = addText;
+ti.addEventListener('keydown', e => { if (e.key === 'Enter') addText(); });
+
+// ---------- источники картинки ----------
+document.getElementById('blank').onclick = () => { blank(); toast('Чистый лист'); };
+document.getElementById('gallery').onclick = () => document.getElementById('file').click();
+document.getElementById('file').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => loadImage(r.result); r.readAsDataURL(f); e.target.value = '';
+};
+document.getElementById('shot').onclick = () => {
+  if (!A) { toast('Работает в приложении. Тут — «Из галереи»'); return; }
+  const res = A.latestScreenshot();
+  if (res === 'NOPERM') toast('Разреши доступ к фото и нажми ещё раз');
+  else if (!res) toast('Скринов не нашёл. Сделай скрин: кнопка Meta + курок');
+  else { loadImage(res); toast('Открыл последний скрин'); }
+};
+
+// ---------- сохранить / отправить ----------
+function png() { hideText(); render(); return cv.toDataURL('image/png'); }
+function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `zametka_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`; }
+document.getElementById('save').onclick = () => {
+  const url = png();
+  if (A) { const r = A.saveImage(url, stamp()); toast(r.startsWith('ERR') ? 'Ошибка: ' + r : 'Сохранено в Картинки → Risovalka'); }
+  else { const a = document.createElement('a'); a.href = url; a.download = stamp(); a.click(); }
+};
+document.getElementById('share').onclick = async () => {
+  const url = png();
+  if (A) { const r = A.share(url, stamp()); if (r.startsWith('ERR')) toast('Ошибка: ' + r); return; }
+  try {
+    const blob = await (await fetch(url)).blob();
+    const file = new File([blob], stamp(), { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file] });
+    else { const a = document.createElement('a'); a.href = url; a.download = stamp(); a.click(); }
+  } catch (e) {}
+};
+
+requestAnimationFrame(blank);
+</script>
+</body>
+</html>
