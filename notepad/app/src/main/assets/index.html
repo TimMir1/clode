@@ -14,15 +14,17 @@
   button.on{background:#5b6cff;box-shadow:0 0 0 2px #9aa6ff inset}
   button.txt{font-size:17px}
   button.main{background:linear-gradient(135deg,#6a5cff,#2fb7ff);font-weight:600}
+  button.main.on{box-shadow:0 0 0 3px #ffd60a}
   .sep{width:1px;height:36px;background:#3a4055;margin:0 4px}
   .sw{width:40px;height:40px;min-width:40px;border-radius:50%;padding:0;border:3px solid transparent}
   .sw.on{border-color:#fff;box-shadow:0 0 0 2px #5b6cff}
-  input[type=range]{width:120px;height:40px}
-  #stage{flex:1;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#11131a}
-  canvas{touch-action:none;background:#fff;box-shadow:0 4px 30px #0008}
+  input[type=range]{width:110px;height:40px}
+  #stage{flex:1;position:relative;overflow:hidden;background:#11131a}
+  canvas{position:absolute;touch-action:none;background:#fff;box-shadow:0 4px 30px #0008}
   #textBox{position:absolute;display:none;gap:6px;background:#242836;padding:8px;border-radius:12px;z-index:5}
   #textBox input{font-size:20px;padding:8px;border-radius:8px;border:0;width:260px}
-  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 20px;border-radius:12px;font-size:18px;opacity:0;transition:opacity .3s;pointer-events:none}
+  #zoomLbl{font-size:15px;opacity:.8;min-width:48px;text-align:center}
+  #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 20px;border-radius:12px;font-size:18px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
   #file{display:none}
 </style>
 </head>
@@ -35,15 +37,24 @@
     <button data-tool="rect" title="Рамка">▭</button>
     <button data-tool="ellipse" title="Круг">◯</button>
     <button data-tool="text" title="Текст">T</button>
-    <button data-tool="eraser" title="Ластик (стирает линию целиком)">🧽</button>
+    <button data-tool="num" title="Номерки 1 2 3">①</button>
+    <button data-tool="blur" title="Замазать (выдели рамкой)">▒</button>
+    <button data-tool="move" title="Двигать пометки / картинку">✋</button>
+    <button data-tool="crop" title="Обрезать (выдели рамкой)">✂️</button>
+    <button data-tool="eraser" title="Ластик (стирает пометку целиком)">🧽</button>
     <span class="sep"></span>
     <span id="colors" style="display:flex;gap:6px"></span>
     <span class="sep"></span>
     <input id="size" type="range" min="2" max="30" value="6" title="Толщина">
     <span class="sep"></span>
+    <button id="zout" title="Отдалить">➖</button>
+    <span id="zoomLbl">100%</span>
+    <button id="zin" title="Приблизить">➕</button>
+    <button id="zfit" title="Целиком">⤢</button>
+    <span class="sep"></span>
     <button id="undo" title="Отменить">↶</button>
     <button id="redo" title="Вернуть">↷</button>
-    <button id="clear" title="Стереть рисунок">🗑</button>
+    <button id="clear" title="Стереть все пометки">🗑</button>
   </div>
   <div id="stage">
     <canvas id="cv"></canvas>
@@ -66,10 +77,12 @@ const A = window.Android || null;
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const stage = document.getElementById('stage');
 const COLORS = ['#ff2d2d','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2','#000000','#ffffff'];
+const RECTLIKE = { arrow: 1, rect: 1, ellipse: 1, blur: 1, crop: 1 };
 let tool = 'pen', color = COLORS[0], size = 6;
-let bg = null;          // картинка-подложка
-let ops = [], hist = [[]], hpos = 0;
-let cur = null, scale = 1, dirty = false;
+let bg = null;                 // подложка (картинка или canvas)
+let ops = [], hist = [], hpos = 0;
+let cur = null, dirty = false;
+let base = 1, z = 1, panX = 0, panY = 0;   // вид
 
 // ---------- UI ----------
 const colorsEl = document.getElementById('colors');
@@ -78,35 +91,98 @@ COLORS.forEach((c, i) => {
   b.onclick = () => { color = c; colorsEl.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === b)); };
   colorsEl.appendChild(b);
 });
-document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
-  tool = b.dataset.tool; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b)); hideText();
-});
-document.getElementById('size').oninput = e => size = +e.target.value;
-function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2200); }
-
-// ---------- холст ----------
-function setupCanvas(w, h) { cv.width = w; cv.height = h; fit(); render(); }
-function fit() {
-  const W = stage.clientWidth - 20, H = stage.clientHeight - 20;
-  scale = Math.min(W / cv.width, H / cv.height);
-  cv.style.width = cv.width * scale + 'px'; cv.style.height = cv.height * scale + 'px';
+function setTool(t) {
+  tool = t; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x.dataset.tool === t)); hideText();
+  cv.style.cursor = t === 'move' ? 'grab' : 'crosshair';
+  if (t === 'crop') toast('Выдели рамкой участок, который оставить');
+  if (t === 'blur') toast('Выдели рамкой, что замазать');
 }
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+document.getElementById('size').oninput = e => size = +e.target.value;
+function toast(t) { const el = document.getElementById('toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.opacity = 0, 2400); }
+
+// ---------- вид: масштаб и сдвиг ----------
+function fit() {
+  base = Math.min((stage.clientWidth - 20) / cv.width, (stage.clientHeight - 20) / cv.height);
+  layout();
+}
+function layout() {
+  const s = base * z, dw = cv.width * s, dh = cv.height * s;
+  cv.style.width = dw + 'px'; cv.style.height = dh + 'px';
+  cv.style.left = ((stage.clientWidth - dw) / 2 + panX) + 'px';
+  cv.style.top = ((stage.clientHeight - dh) / 2 + panY) + 'px';
+  document.getElementById('zoomLbl').textContent = Math.round(z * 100) + '%';
+}
+function zoomAt(f, cx, cy) {
+  if (cx === undefined) { cx = stage.clientWidth / 2; cy = stage.clientHeight / 2; }
+  const nz = Math.min(8, Math.max(1, z * f)), k = nz / z;
+  const ox = cx - stage.clientWidth / 2, oy = cy - stage.clientHeight / 2;
+  panX = (panX - ox) * k + ox; panY = (panY - oy) * k + oy; z = nz;
+  if (z === 1) panX = panY = 0;
+  layout();
+}
+function resetView() { z = 1; panX = panY = 0; fit(); }
+document.getElementById('zin').onclick = () => zoomAt(1.4);
+document.getElementById('zout').onclick = () => zoomAt(1 / 1.4);
+document.getElementById('zfit').onclick = resetView;
+stage.addEventListener('wheel', e => {
+  e.preventDefault(); const r = stage.getBoundingClientRect();
+  zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top);
+}, { passive: false });
 addEventListener('resize', () => { if (!bg && !ops.length) blank(); else fit(); });
+
+// ---------- холст и история ----------
+function snapshot() { return { ops: ops.slice(), bg, w: cv.width, h: cv.height }; }
+function restore(s) {
+  ops = s.ops.slice(); bg = s.bg;
+  if (cv.width !== s.w || cv.height !== s.h) { cv.width = s.w; cv.height = s.h; resetView(); }
+  render();
+}
+function commit(reset) {
+  if (reset) { hist = [snapshot()]; hpos = 0; dirty = false; return; }
+  dirty = true; hist = hist.slice(0, hpos + 1); hist.push(snapshot()); hpos = hist.length - 1;
+}
+document.getElementById('undo').onclick = () => { if (hpos > 0) restore(hist[--hpos]); };
+document.getElementById('redo').onclick = () => { if (hpos < hist.length - 1) restore(hist[++hpos]); };
+document.getElementById('clear').onclick = () => { if (ops.length) { ops = []; commit(); render(); } };
+
 function blank() {
-  bg = null; ops = []; commit(true);
+  bg = null; ops = [];
   const W = Math.max(300, stage.clientWidth - 20), H = Math.max(200, stage.clientHeight - 20);
   const k = Math.min(2, devicePixelRatio || 1);
-  setupCanvas(Math.round(W * k), Math.round(H * k));
+  cv.width = Math.round(W * k); cv.height = Math.round(H * k);
+  commit(true); resetView(); render();
 }
 function loadImage(src) {
   const im = new Image();
-  im.onload = () => { bg = im; ops = []; commit(true); setupCanvas(im.naturalWidth, im.naturalHeight); };
+  im.onload = () => {
+    bg = im; ops = []; cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    commit(true); resetView(); render();
+    document.getElementById('shot').classList.remove('on');
+  };
   im.onerror = () => toast('Не удалось открыть картинку');
   im.src = src;
 }
 
-// ---------- рисование ----------
+// мозаика для замазывания
+let pix = null, pixFor = undefined, pixW = 0;
+function getPix() {
+  if (pix && pixFor === bg && pixW === cv.width) return pix;
+  const blk = Math.max(12, Math.round(cv.width / 60));
+  const sw = Math.max(1, Math.ceil(cv.width / blk)), sh = Math.max(1, Math.ceil(cv.height / blk));
+  const small = document.createElement('canvas'); small.width = sw; small.height = sh;
+  const sc = small.getContext('2d');
+  if (bg) sc.drawImage(bg, 0, 0, sw, sh); else { sc.fillStyle = '#9a9a9a'; sc.fillRect(0, 0, sw, sh); }
+  pix = document.createElement('canvas'); pix.width = cv.width; pix.height = cv.height;
+  const pc = pix.getContext('2d'); pc.imageSmoothingEnabled = false;
+  pc.drawImage(small, 0, 0, sw, sh, 0, 0, sw * blk, sh * blk);
+  pixFor = bg; pixW = cv.width; return pix;
+}
+
+// ---------- отрисовка ----------
 function lw(o) { return o.size * Math.max(1, cv.width / 1200); }
+function numR(o) { return Math.max(16, lw(o) * 3.2); }
+function box(o) { return { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2), w: Math.abs(o.x2 - o.x1), h: Math.abs(o.y2 - o.y1) }; }
 function drawOp(o) {
   ctx.save();
   ctx.strokeStyle = ctx.fillStyle = o.color; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -126,11 +202,21 @@ function drawOp(o) {
     ctx.lineTo(x2 - hl * Math.cos(a + 0.45), y2 - hl * Math.sin(a + 0.45));
     ctx.closePath(); ctx.fill();
   } else if (o.t === 'rect') {
-    ctx.strokeRect(Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.abs(o.x2 - o.x1), Math.abs(o.y2 - o.y1));
+    const b = box(o); ctx.strokeRect(b.x, b.y, b.w, b.h);
   } else if (o.t === 'ellipse') {
     ctx.beginPath();
     ctx.ellipse((o.x1 + o.x2) / 2, (o.y1 + o.y2) / 2, Math.abs(o.x2 - o.x1) / 2 + 0.1, Math.abs(o.y2 - o.y1) / 2 + 0.1, 0, 0, Math.PI * 2);
     ctx.stroke();
+  } else if (o.t === 'blur') {
+    const b = box(o); ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); ctx.clip();
+    ctx.drawImage(getPix(), 0, 0);
+  } else if (o.t === 'num') {
+    const r = numR(o);
+    ctx.beginPath(); ctx.arc(o.x, o.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = Math.max(2, r / 7); ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = (o.color === '#ffffff' || o.color === '#ffd60a') ? '#000' : '#fff';
+    ctx.font = `bold ${Math.round(r * 1.15)}px system-ui,Roboto,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(o.n), o.x, o.y + r * 0.05);
   } else if (o.t === 'text') {
     const fs = Math.max(16, lw(o) * 5);
     ctx.font = `bold ${fs}px system-ui,Roboto,sans-serif`; ctx.textBaseline = 'top';
@@ -139,41 +225,84 @@ function drawOp(o) {
   }
   ctx.restore();
 }
+function drawCropFrame(o) {
+  const b = box(o);
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.55)';
+  ctx.beginPath(); ctx.rect(0, 0, cv.width, cv.height); ctx.rect(b.x, b.y, b.w, b.h); ctx.fill('evenodd');
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(2, cv.width / 600); ctx.setLineDash([12, 8]); ctx.strokeRect(b.x, b.y, b.w, b.h);
+  ctx.restore();
+}
 function render() {
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (bg) ctx.drawImage(bg, 0, 0); else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); }
-  ops.forEach(drawOp); if (cur) drawOp(cur);
+  ops.filter(o => o.t === 'blur').forEach(drawOp);        // замазка всегда под пометками
+  ops.filter(o => o.t !== 'blur').forEach(drawOp);
+  if (cur) { if (cur.t === 'crop') drawCropFrame(cur); else drawOp(cur); }
 }
-function commit(reset) {
-  if (reset) { hist = [[]]; hpos = 0; dirty = false; return; }
-  dirty = true;
-  hist = hist.slice(0, hpos + 1); hist.push(ops.slice()); hpos = hist.length - 1;
-}
-document.getElementById('undo').onclick = () => { if (hpos > 0) { hpos--; ops = hist[hpos].slice(); render(); } };
-document.getElementById('redo').onclick = () => { if (hpos < hist.length - 1) { hpos++; ops = hist[hpos].slice(); render(); } };
-document.getElementById('clear').onclick = () => { if (ops.length) { ops = []; commit(); render(); } };
 
-function pos(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; }
+// ---------- попадание и сдвиг ----------
 function hit(o, x, y) {
   const d = Math.max(14, lw(o) * 2);
   if (o.pts) { for (let i = 0; i < o.pts.length; i += 2) if (Math.hypot(o.pts[i] - x, o.pts[i + 1] - y) < d) return true; return false; }
+  if (o.t === 'num') return Math.hypot(o.x - x, o.y - y) < numR(o) + 6;
   if (o.t === 'text') { const fs = Math.max(16, lw(o) * 5); return x > o.x - d && y > o.y - d && x < o.x + o.text.length * fs * 0.6 + d && y < o.y + fs + d; }
-  const minx = Math.min(o.x1, o.x2) - d, maxx = Math.max(o.x1, o.x2) + d, miny = Math.min(o.y1, o.y2) - d, maxy = Math.max(o.y1, o.y2) + d;
-  if (x < minx || x > maxx || y < miny || y > maxy) return false;
+  const b = box(o);
+  if (x < b.x - d || x > b.x + b.w + d || y < b.y - d || y > b.y + b.h + d) return false;
   if (o.t === 'arrow') { const L = Math.hypot(o.x2 - o.x1, o.y2 - o.y1) || 1; return Math.abs((o.y2 - o.y1) * x - (o.x2 - o.x1) * y + o.x2 * o.y1 - o.y2 * o.x1) / L < d; }
+  if (o.t === 'rect' || o.t === 'ellipse') {   // рамку/круг берём за край, чтобы не мешать тому, что внутри
+    const inner = x > b.x + d && x < b.x + b.w - d && y > b.y + d && y < b.y + b.h - d;
+    return !inner;
+  }
   return true;
 }
-let erasing = false;
+function shifted(o, dx, dy) {
+  const c = JSON.parse(JSON.stringify(o));
+  if (c.pts) for (let i = 0; i < c.pts.length; i += 2) { c.pts[i] += dx; c.pts[i + 1] += dy; }
+  if ('x1' in c) { c.x1 += dx; c.x2 += dx; c.y1 += dy; c.y2 += dy; }
+  if ('x' in c) { c.x += dx; c.y += dy; }
+  return c;
+}
+
+// ---------- обрезка ----------
+function doCrop(o) {
+  const b = box(o);
+  const x = Math.max(0, Math.round(b.x)), y = Math.max(0, Math.round(b.y));
+  const w = Math.min(cv.width, Math.round(b.x + b.w)) - x, h = Math.min(cv.height, Math.round(b.y + b.h)) - y;
+  if (w < 20 || h < 20) { toast('Слишком маленький участок'); render(); return; }
+  if (bg) {
+    const c2 = document.createElement('canvas'); c2.width = w; c2.height = h;
+    c2.getContext('2d').drawImage(bg, -x, -y); bg = c2;
+  }
+  ops = ops.map(op => shifted(op, -x, -y));
+  cv.width = w; cv.height = h;
+  commit(); resetView(); render(); setTool('pen'); toast('Обрезано. ↶ — вернуть как было');
+}
+
+// ---------- мышь / луч ----------
+function pos(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+let erasing = false, drag = null;
 cv.addEventListener('pointerdown', e => {
   cv.setPointerCapture(e.pointerId);
   const [x, y] = pos(e);
   if (tool === 'text') { showText(e, x, y); return; }
   if (tool === 'eraser') { erasing = true; eraseAt(x, y); return; }
-  cur = (tool === 'pen' || tool === 'marker') ? { t: tool, color, size, pts: [x, y] } : { t: tool, color, size, x1: x, y1: y, x2: x, y2: y };
+  if (tool === 'num') {
+    const n = ops.filter(o => o.t === 'num').reduce((m, o) => Math.max(m, o.n), 0) + 1;
+    ops.push({ t: 'num', color, size, x, y, n }); commit(); render(); return;
+  }
+  if (tool === 'move') {
+    for (let i = ops.length - 1; i >= 0; i--) if (hit(ops[i], x, y)) {
+      ops[i] = shifted(ops[i], 0, 0); drag = { i, x, y, moved: false }; cv.style.cursor = 'grabbing'; return;
+    }
+    drag = { pan: true, cx: e.clientX, cy: e.clientY, px: panX, py: panY }; cv.style.cursor = 'grabbing'; return;
+  }
+  cur = RECTLIKE[tool] ? { t: tool, color, size, x1: x, y1: y, x2: x, y2: y } : { t: tool, color, size, pts: [x, y] };
   render();
 });
 cv.addEventListener('pointermove', e => {
+  if (drag && drag.pan) { panX = drag.px + e.clientX - drag.cx; panY = drag.py + e.clientY - drag.cy; layout(); return; }
   const [x, y] = pos(e);
+  if (drag) { ops[drag.i] = shifted(ops[drag.i], x - drag.x, y - drag.y); drag.x = x; drag.y = y; drag.moved = true; render(); return; }
   if (erasing) { eraseAt(x, y); return; }
   if (!cur) return;
   if (cur.pts) { const p = cur.pts; if (Math.hypot(p[p.length - 2] - x, p[p.length - 1] - y) > 1.5) p.push(x, y); }
@@ -181,11 +310,14 @@ cv.addEventListener('pointermove', e => {
   render();
 });
 function endDraw() {
+  if (drag) { if (drag.moved) commit(); drag = null; cv.style.cursor = tool === 'move' ? 'grab' : 'crosshair'; return; }
   if (erasing) { erasing = false; return; }
   if (!cur) return;
-  const tiny = !cur.pts && Math.hypot(cur.x2 - cur.x1, cur.y2 - cur.y1) < 4;
-  if (!tiny) { ops.push(cur); commit(); }
-  cur = null; render();
+  const o = cur; cur = null;
+  if (o.t === 'crop') { doCrop(o); return; }
+  const tiny = !o.pts && Math.hypot(o.x2 - o.x1, o.y2 - o.y1) < 4;
+  if (!tiny) { ops.push(o); commit(); }
+  render();
 }
 cv.addEventListener('pointerup', endDraw);
 cv.addEventListener('pointercancel', endDraw);
@@ -199,8 +331,8 @@ const tb = document.getElementById('textBox'), ti = document.getElementById('tex
 let textAt = null;
 function showText(e, x, y) {
   textAt = [x, y]; const r = stage.getBoundingClientRect();
-  tb.style.left = Math.min(e.clientX - r.left, r.width - 360) + 'px';
-  tb.style.top = Math.min(e.clientY - r.top, r.height - 70) + 'px';
+  tb.style.left = Math.max(0, Math.min(e.clientX - r.left, r.width - 360)) + 'px';
+  tb.style.top = Math.max(0, Math.min(e.clientY - r.top, r.height - 70)) + 'px';
   tb.style.display = 'flex'; ti.value = ''; setTimeout(() => ti.focus(), 50);
 }
 function hideText() { tb.style.display = 'none'; textAt = null; }
@@ -235,9 +367,8 @@ document.getElementById('shot').onclick = () => {
 };
 
 // ---------- сохранить / отправить ----------
-function png() { dirty = false; return pngRaw(); }
-function pngRaw() { hideText(); render(); return cv.toDataURL('image/png'); }
-function stamp() { const d = new Date(), z = n => String(n).padStart(2, '0'); return `zametka_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`; }
+function png() { hideText(); cur = null; render(); dirty = false; return cv.toDataURL('image/png'); }
+function stamp() { const d = new Date(), z2 = n => String(n).padStart(2, '0'); return `zametka_${d.getFullYear()}${z2(d.getMonth() + 1)}${z2(d.getDate())}_${z2(d.getHours())}${z2(d.getMinutes())}${z2(d.getSeconds())}.png`; }
 document.getElementById('save').onclick = () => {
   const url = png();
   if (A) { const r = A.saveImage(url, stamp()); toast(r.startsWith('ERR') ? 'Ошибка: ' + r : 'Сохранено в Картинки → Risovalka'); }
