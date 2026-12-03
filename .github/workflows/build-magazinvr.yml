@@ -1,0 +1,29 @@
+name: Build Narodny Magazin VR APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['magazinvr/**', 'magazin-vr/**', '.github/workflows/build-magazinvr.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.7 }
+      - run: gradle assembleDebug --no-daemon
+        working-directory: magazinvr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: magazinvr-apk
+          path: magazinvr/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp magazinvr/app/build/outputs/apk/debug/app-debug.apk Narodny-Magazin-VR.apk
+          gh release delete magazinvr-latest --yes --cleanup-tag || true
+          gh release create magazinvr-latest Narodny-Magazin-VR.apk --title "Народный магазин VR (APK)" --notes "Скачай Narodny-Magazin-VR.apk и установи на очки Quest (через SideQuest или файловый менеджер)." --latest=false
