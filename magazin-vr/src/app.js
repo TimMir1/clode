@@ -143,23 +143,30 @@ function skuPrices(spec, e) {
 }
 
 // ============================================================================
-// 2. СЦЕНА
+// 2. СЦЕНА: ДЕНЬ, УЛИЦА, МАГАЗИН 14×10 = 140 м²
 // ============================================================================
+const SW = 14, SD = 10, SH = 3.6;         // ширина, глубина, высота потолка
+const DOOR0 = 6.2, DOOR1 = 7.8;           // вход с улицы
 const mount = document.getElementById("vrCanvasMount");
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x09131a);
-scene.fog = new THREE.Fog(0x09131a, 14, 34);
+const SKY = 0xa9d8ff;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 60, 160);
 
-const camera = new THREE.PerspectiveCamera(68, Math.max(1, mount.clientWidth) / Math.max(1, mount.clientHeight), 0.05, 60);
+const W = new THREE.Group();              // весь мир (его можно уменьшать в VR)
+scene.add(W);
+
+const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 300);
 const cameraRig = new THREE.Group();
 cameraRig.add(camera);
 scene.add(cameraRig);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(Math.max(1, mount.clientWidth), Math.max(1, mount.clientHeight));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType("local-floor");
 mount.appendChild(renderer.domElement);
@@ -168,486 +175,531 @@ const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
 orbit.enabled = false;
 
-scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.15));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.1);
-dirLight.position.set(5, 9, 4);
-dirLight.target.position.set(5, 0, 4);
-scene.add(dirLight.target);
-dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(1024, 1024);
-Object.assign(dirLight.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 });
-scene.add(dirLight);
-const pLight1 = new THREE.PointLight(0x99f6e4, 0.85, 11); pLight1.position.set(3.0, 2.7, 3.0); scene.add(pLight1);
-const pLight2 = new THREE.PointLight(0xe0f2fe, 0.75, 10); pLight2.position.set(7.8, 2.7, 4.0); scene.add(pLight2);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc8bd, 1.5));
+scene.add(new THREE.AmbientLight(0xffffff, 0.45));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+sun.position.set(-12, 24, -18);
+sun.target.position.set(7, 0, 4);
+scene.add(sun, sun.target);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 80 });
+sun.shadow.bias = -0.0005;
 
-const groundOutside = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), new THREE.MeshStandardMaterial({ color: 0x0b151c, roughness: 0.95 }));
-groundOutside.rotation.x = -Math.PI / 2;
-groundOutside.position.set(5, -0.01, 4);
-groundOutside.receiveShadow = true;
-scene.add(groundOutside);
-
-const floorZones = [
-  { x: 0,    z: 0,   w: 6.33, d: 6.0, col: 0x182b36 },
-  { x: 0,    z: 6.0, w: 6.0,  d: 2.0, col: 0x201d38 },
-  { x: 6.0,  z: 5.5, w: 4.0,  d: 2.5, col: 0x1e262c },
-  { x: 6.33, z: 2.2, w: 3.67, d: 3.3, col: 0x2a2319 },
-  { x: 6.33, z: 0,   w: 3.67, d: 2.2, col: 0x152736 },
-];
-const teleportFloors = [groundOutside];
-floorZones.forEach(z => {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(z.w, z.d), new THREE.MeshStandardMaterial({ color: z.col, roughness: 0.8 }));
-  m.rotation.x = -Math.PI / 2;
-  m.position.set(z.x + z.w / 2, 0.002, z.z + z.d / 2);
-  m.receiveShadow = true;
-  scene.add(m);
-  teleportFloors.push(m);
-});
-groundOutside.userData.floor = true;
-teleportFloors.forEach(m => { m.userData.floor = true; });
-
-const grid = new THREE.GridHelper(10, 10, 0x2dd4bf, 0x1e3a47);
-grid.position.set(5, 0.006, 4);
-grid.material.opacity = 0.25; grid.material.transparent = true;
-scene.add(grid);
-
-// --- Коллизии: прямоугольники в плане (X/Z)
-const obstacles = [];
-function addObstacle(x, z, w, d) { obstacles.push({ x0: x, x1: x + w, z0: z, z1: z + d }); }
-const BODY_R = 0.2;
-function canStand(x, z) {
-  if (x < -3 || x > 13 || z < -4 || z > 7.8) return false;
-  for (const o of obstacles) {
-    if (x > o.x0 - BODY_R && x < o.x1 + BODY_R && z > o.z0 - BODY_R && z < o.z1 + BODY_R) return false;
-  }
-  return true;
-}
-
-// --- Стены
-const wallGroup = new THREE.Group();
-scene.add(wallGroup);
-const wallMeshes = [];
-const wallMat = new THREE.MeshStandardMaterial({ color: 0x223440, roughness: 0.85 });
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.3, roughness: 0.1 });
-const partMat = new THREE.MeshStandardMaterial({ color: 0x2b414f, roughness: 0.8 });
-function addWall(x, z, w, d, h = 2.9, mat = wallMat, y0 = 0, solid = true) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-  mesh.position.set(x + w / 2, y0 + h / 2, z + d / 2);
-  mesh.castShadow = true; mesh.receiveShadow = true;
-  wallGroup.add(mesh);
-  wallMeshes.push(mesh);
-  if (solid) addObstacle(x, z, w, d);
-}
-addWall(0, 7.92, 10, 0.08);      // задняя
-addWall(9.92, 0, 0.08, 8);       // правая
-addWall(0, 0, 0.08, 8);          // левая
-addWall(0, 0, 2.0, 0.08);        // фасад слева от входа
-addWall(3.6, 0, 6.4, 0.08);      // фасад справа от входа
-addWall(2.0, 0, 1.6, 0.06, 0.45, glassMat, 2.45, false); // стеклянная фрамуга над входом
-addWall(6.3, 0, 0.08, 4.4, 2.9, partMat);    // зал | склад (проход z 4.4..5.5)
-addWall(1.6, 5.96, 4.4, 0.08, 2.7, partMat); // зал | сборка (проход x 0..1.6)
-addWall(5.96, 5.5, 0.08, 2.5, 2.9, partMat); // сборка | персонал
-
-const lampMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
-const lampGeo = new THREE.BoxGeometry(1.4, 0.05, 0.14);
-for (const lx of [2.5, 5.0, 8.0]) for (const lz of [2.0, 5.0]) {
-  const bar = new THREE.Mesh(lampGeo, lampMat);
-  bar.position.set(lx, 2.86, lz);
-  wallGroup.add(bar);
-}
-
-// ============================================================================
-// 3. ОБОРУДОВАНИЕ, ТОВАРЫ (инстансинг для Quest), ТАБЛО
-// ============================================================================
-const interactables = [];
-const shelfTagMeshes = [];
 const matCache = new Map();
-function stdMat(color, alpha) {
-  const key = color + "_" + (alpha ?? 1);
-  if (!matCache.has(key)) {
-    matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, transparent: alpha != null, opacity: alpha ?? 1 }));
-  }
+function mat(color, o = {}) {
+  const key = color + JSON.stringify(o);
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({
+    color, roughness: o.r ?? 0.7, metalness: o.m ?? 0.05,
+    transparent: o.a != null, opacity: o.a ?? 1, map: o.map ?? null }));
   return matCache.get(key);
 }
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
-
-// Мелкие товары копим и потом рисуем одним InstancedMesh на цвет
-const propBatches = new Map();
-function addProp(x, y, z, w, h, d, color, alpha) {
-  const key = color + "_" + (alpha ?? 1);
-  if (!propBatches.has(key)) propBatches.set(key, { color, alpha, mats: [] });
-  const m = new THREE.Matrix4().compose(
-    new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
-  propBatches.get(key).mats.push(m);
+function box(parent, x, y, z, w, h, d, material, shadow = false) {
+  const m = new THREE.Mesh(unitBox, material);
+  m.scale.set(w, h, d);
+  m.position.set(x + w / 2, y + h / 2, z + d / 2);
+  m.castShadow = shadow; m.receiveShadow = true;
+  parent.add(m);
+  return m;
 }
-function flushProps() {
-  for (const { color, alpha, mats } of propBatches.values()) {
-    const im = new THREE.InstancedMesh(unitBox, stdMat(color, alpha), mats.length);
-    mats.forEach((m, i) => im.setMatrixAt(i, m));
-    im.receiveShadow = true;
-    scene.add(im);
+
+// --- коллизии в локальных координатах мира
+const obstacles = [];
+const obstacle = (x, z, w, d) => obstacles.push({ x0: x, x1: x + w, z0: z, z1: z + d });
+const BODY_R = 0.22;
+function canStandLocal(x, z) {
+  if (x < -15 || x > 29 || z < -15.5 || z > SD - 0.1) return false;
+  for (const o of obstacles)
+    if (x > o.x0 - BODY_R && x < o.x1 + BODY_R && z > o.z0 - BODY_R && z < o.z1 + BODY_R) return false;
+  return true;
+}
+
+// --- текстура окон для домов
+function windowTexture(wall, glass) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+  const c = cv.getContext("2d");
+  c.fillStyle = wall; c.fillRect(0, 0, 128, 128);
+  c.fillStyle = "#ffffff"; c.fillRect(30, 24, 68, 76);
+  c.fillStyle = glass; c.fillRect(36, 30, 56, 64);
+  c.fillStyle = "rgba(255,255,255,0.5)"; c.fillRect(40, 34, 14, 56);
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function building(x, z, w, d, y0, h, wall, glass) {
+  const t = windowTexture(wall, glass);
+  t.repeat.set(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3.2)));
+  const ts = t.clone(); ts.needsUpdate = true; ts.repeat.set(Math.max(1, Math.round(d / 3)), t.repeat.y);
+  const mFront = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 });
+  const mSide = new THREE.MeshStandardMaterial({ map: ts, roughness: 0.85 });
+  const mRoof = mat(0xbfb8ad);
+  const m = new THREE.Mesh(unitBox, [mSide, mSide, mRoof, mRoof, mFront, mFront]);
+  m.scale.set(w, h, d);
+  m.position.set(x + w / 2, y0 + h / 2, z + d / 2);
+  m.receiveShadow = true;
+  W.add(m);
+  return m;
+}
+
+// --- земля, улица
+const floorMeshes = [];
+function floorPlane(x, z, w, d, color, y = 0) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(color, { r: 0.9 }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(x + w / 2, y, z + d / 2);
+  m.receiveShadow = true;
+  m.userData.floor = true;
+  W.add(m); floorMeshes.push(m);
+  return m;
+}
+floorPlane(-40, -40, 110, 80, 0xb9c7a4, -0.02);       // газон/земля
+floorPlane(-30, -4, 70, 4, 0xdedad2, 0.01);           // тротуар у магазина
+floorPlane(-30, -12, 70, 8, 0x8b9096, 0.005);         // дорога
+floorPlane(-30, -16, 70, 4, 0xdedad2, 0.01);          // тротуар напротив
+box(W, -30, 0, -4.15, 70, 0.14, 0.15, mat(0xc9c4ba));  // бордюры
+box(W, -30, 0, -12.0, 70, 0.14, 0.15, mat(0xc9c4ba));
+for (let x = -28; x < 40; x += 4) box(W, x, 0.012, -8.06, 2, 0.002, 0.12, mat(0xffffff)); // разметка
+for (let i = 0; i < 6; i++) box(W, 5.8 + i * 0.5, 0.013, -11.6, 0.3, 0.002, 7.2, mat(0xffffff)); // зебра
+// плитка на тротуаре у входа
+floorPlane(4.5, -3.9, 5, 3.9, 0xe9e4da, 0.015);
+
+// --- дома вокруг (улица живая)
+building(-0.3, -0.3, SW + 0.6, SD + 0.6, SH, 12, "#f3e3c3", "#8ec5ea");   // дом над магазином
+building(-14, 0, 13.6, 12, 0, 15, "#e7d4e8", "#9cc9ec");                   // сосед слева
+building(14.4, 0, 14, 12, 0, 18, "#d7ead9", "#8cc0e6");                     // сосед справа
+building(-26, -30, 14, 12, 0, 20, "#f6d8c8", "#9fcdee");                    // напротив
+building(-10, -30, 12, 12, 0, 14, "#dfe7f3", "#90c3e8");
+building(4, -30, 16, 12, 0, 22, "#f4ecc9", "#99c8ea");
+building(22, -30, 12, 12, 0, 16, "#e6dcf2", "#93c4e9");
+obstacle(-14, -0.2, 13.7, 12.5); obstacle(14.3, -0.2, 14, 12.5);
+
+// --- деревья, фонари, скамейка
+const trunkMat = mat(0x8b6b4a), leafMat = mat(0x6fae5b, { r: 0.9 }), leafMat2 = mat(0x88c070, { r: 0.9 });
+const leafGeo = new THREE.IcosahedronGeometry(1.4, 1);
+function tree(x, z, s = 1) {
+  const t = new THREE.Mesh(new THREE.CylinderGeometry(0.12 * s, 0.17 * s, 3.0 * s, 8), trunkMat);
+  t.position.set(x, 1.5 * s, z); t.castShadow = true; W.add(t);
+  const l = new THREE.Mesh(leafGeo, (x * 7) % 2 > 1 ? leafMat2 : leafMat);
+  l.position.set(x, 3.6 * s, z); l.scale.setScalar(s); l.castShadow = true; W.add(l);
+  obstacle(x - 0.2, z - 0.2, 0.4, 0.4);
+}
+[-9, -3, 2.5, 11.5, 17, 23].forEach(x => tree(x, -3.4));
+[-20, -12, -4, 4, 12, 20, 28].forEach(x => tree(x, -14.2, 0.9));
+function lamp(x, z) {
+  box(W, x - 0.06, 0, z - 0.06, 0.12, 4.2, 0.12, mat(0x6b7280, { m: 0.6 }), true);
+  box(W, x - 0.06, 4.1, z - 0.06, 0.9, 0.08, 0.12, mat(0x6b7280, { m: 0.6 }));
+  box(W, x + 0.6, 3.95, z - 0.15, 0.4, 0.15, 0.3, mat(0xfff7d6));
+  obstacle(x - 0.1, z - 0.1, 0.2, 0.2);
+}
+[-6, 9.6, 20].forEach(x => lamp(x, -3.6));
+box(W, 1.0, 0.42, -1.2, 1.8, 0.08, 0.5, mat(0xb07a4f), true);
+box(W, 1.1, 0, -1.1, 0.1, 0.42, 0.3, mat(0x4b5563)); box(W, 2.6, 0, -1.1, 0.1, 0.42, 0.3, mat(0x4b5563));
+obstacle(1.0, -1.2, 1.8, 0.5);
+
+// --- машины на дороге
+const cars = [];
+function makeCar(color) {
+  const g = new THREE.Group();
+  box(g, -2, 0.3, -0.9, 4, 0.7, 1.8, mat(color, { r: 0.35, m: 0.3 }), true);
+  box(g, -1.1, 1.0, -0.8, 2.2, 0.6, 1.6, mat(0xcfe8f7, { r: 0.1, a: 0.85 }));
+  const wg = new THREE.CylinderGeometry(0.33, 0.33, 0.25, 14);
+  for (const [wx, wz] of [[-1.3, -0.9], [1.3, -0.9], [-1.3, 0.9], [1.3, 0.9]]) {
+    const w = new THREE.Mesh(wg, mat(0x2a2a2a)); w.rotation.x = Math.PI / 2; w.position.set(wx, 0.33, wz); g.add(w);
+  }
+  W.add(g);
+  return g;
+}
+cars.push({ g: makeCar(0xe74c3c), x: -30, z: -6.2, v: 6 });
+cars.push({ g: makeCar(0x3b82f6), x: 40, z: -9.8, v: -5 });
+cars.push({ g: makeCar(0xf5f5f5), x: 5, z: -6.2, v: 6 });
+
+// ============================================================================
+// 3. МАГАЗИН
+// ============================================================================
+const shopGroup = new THREE.Group(); W.add(shopGroup);
+const wallGroup = new THREE.Group(); shopGroup.add(wallGroup);
+const ceilingGroup = new THREE.Group(); shopGroup.add(ceilingGroup);
+const upperFloors = W.children.find(o => o.position.y > SH && o.position.x > 5 && o.position.x < 9);
+const wallMeshes = [];
+const wallM = mat(0xf8f6f1), partM = mat(0xeef2f3), glassM = mat(0xcfeefe, { r: 0.05, a: 0.28 }), frameM = mat(0x4a5560, { m: 0.5, r: 0.4 });
+function wall(x, z, w, d, h = SH, m = wallM, y0 = 0, solid = true) {
+  const mesh = box(wallGroup, x, y0, z, w, h, d, m);
+  wallMeshes.push(mesh);
+  if (solid) obstacle(x, z, w, d);
+  return mesh;
+}
+floorPlane(0, 0, SW, SD, 0xe7e3dc, 0.02);  // пол торгового зала (светлая плитка)
+const tile = new THREE.GridHelper(14, 28, 0xd4cec4, 0xd4cec4);
+tile.position.set(7, 0.025, 5); tile.scale.z = 10 / 14 * 1; tile.material.transparent = true; tile.material.opacity = 0.5;
+shopGroup.add(tile);
+
+// фасад: витрины + вход
+wall(0, 0, 0.5, 0.15);                                   // угол
+wall(SW - 0.5, 0, 0.5, 0.15);
+for (const [a, b] of [[0.5, DOOR0], [DOOR1, SW - 0.5]]) {
+  box(wallGroup, a, 0, 0, b - a, 0.45, 0.15, wallM);      // цоколь
+  const g = box(wallGroup, a, 0.45, 0.04, b - a, 2.45, 0.06, glassM); wallMeshes.push(g);
+  for (let x = a; x <= b + 0.01; x += (b - a) / Math.max(1, Math.round((b - a) / 1.9)))
+    box(wallGroup, x - 0.04, 0.45, 0.02, 0.08, 2.45, 0.1, frameM);
+  obstacle(a, 0, b - a, 0.15);
+}
+wall(0, 0, SW, 0.15, SH - 2.9, wallM, 2.9, false);        // над витринами
+box(wallGroup, DOOR0, 0, 0.0, 0.08, 2.9, 0.15, frameM); box(wallGroup, DOOR1 - 0.08, 0, 0.0, 0.08, 2.9, 0.15, frameM);
+wall(0, 0, 0.15, SD); wall(SW - 0.15, 0, 0.15, SD); wall(0, SD - 0.15, SW, 0.15);
+// перегородка зал | подсобка (проём 5.5..7.0)
+wall(0, 7.5, 5.5, 0.12, SH, partM); wall(7.0, 7.5, SW - 7.0, 0.12, SH, partM); wall(5.5, 7.5, 1.5, 0.12, SH - 2.3, partM, 2.3, false);
+// подсобка: три комнаты с проходами
+wall(5.0, 7.6, 0.1, 0.6, SH, partM); wall(5.0, 9.2, 0.1, 0.8, SH, partM);
+wall(10.0, 7.6, 0.1, 0.6, SH, partM); wall(10.0, 9.2, 0.1, 0.8, SH, partM);
+// потолок и светильники
+box(ceilingGroup, 0, SH, 0, SW, 0.05, SD, mat(0xffffff));
+for (let x = 1.5; x < SW; x += 2.75) for (let z = 1.5; z < 7.5; z += 2.4)
+  box(ceilingGroup, x, SH - 0.04, z, 1.2, 0.03, 0.3, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+const inLight = new THREE.PointLight(0xfffaf0, 1.2, 16, 1.2); inLight.position.set(7, 3.2, 3.8); shopGroup.add(inLight);
+
+// --- оборудование
+const interactables = [];
+const propBatches = new Map();
+function prop(x, y, z, w, h, d, color) {
+  if (!propBatches.has(color)) propBatches.set(color, []);
+  propBatches.get(color).push(new THREE.Matrix4().compose(new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2), new THREE.Quaternion(), new THREE.Vector3(w, h, d)));
+}
+const PACKS = [0xe63946, 0xf4a261, 0x2a9d8f, 0xe9c46a, 0x457b9d, 0xffffff, 0x8ecae6, 0xffb703, 0x90be6d, 0xf28482];
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// товары на полках вдоль X (лицом к -Z или +Z) или вдоль Z
+function fillShelves(x, z, len, depth, levels, y0, dy, alongX, itemH = 0.24) {
+  for (let s = 0; s < levels; s++) {
+    let p = 0.05;
+    while (p < len - 0.15) {
+      const w = 0.1 + rnd() * 0.14, h = itemH * (0.7 + rnd() * 0.6), c = PACKS[Math.floor(rnd() * PACKS.length)];
+      if (alongX) prop(x + p, y0 + s * dy, z + 0.06, w, h, depth - 0.12, c);
+      else prop(x + 0.06, y0 + s * dy, z + p, depth - 0.12, h, w, c);
+      p += w + 0.03;
+    }
   }
 }
-
-function makeEquip(id, x, z, w, h, d, color, propsFn) {
-  const base = new THREE.Mesh(unitBox, stdMat(color));
-  base.scale.set(w, h, d);
-  base.position.set(x + w / 2, h / 2, z + d / 2);
-  base.castShadow = true; base.receiveShadow = true;
-  base.userData.equipId = id;
-  scene.add(base);
-  interactables.push(base);
-  addObstacle(x, z, w, d);
-  if (propsFn) propsFn(x, z, w, h, d);
+function equip(id, x, z, w, h, d, color) {
+  const m = box(shopGroup, x, 0, z, w, h, d, mat(color), true);
+  m.userData.equipId = id;
+  interactables.push(m);
+  obstacle(x, z, w, d);
+  return m;
+}
+// холодильники у задней перегородки (лицом в зал)
+function fridge(id, x, w) {
+  equip(id, x, 6.8, w, 2.05, 0.7, 0xf5f7f8);
+  box(shopGroup, x + 0.05, 0.25, 6.77, w - 0.1, 1.7, 0.03, glassM);
+  for (let i = 1; i < Math.round(w / 0.8); i++) box(shopGroup, x + i * w / Math.round(w / 0.8) - 0.02, 0.25, 6.75, 0.04, 1.7, 0.05, frameM);
+  fillShelves(x + 0.05, 6.85, w - 0.1, 0.5, 4, 0.3, 0.42, true, 0.22);
+}
+fridge("dairy", 0.4, 4.9);
+fridge("meat", 7.3, 2.0);
+fridge("deli_fr", 9.5, 2.0);
+equip("bread", 11.8, 6.85, 1.6, 1.6, 0.6, 0xc9a27a);
+fillShelves(11.85, 6.9, 1.5, 0.5, 3, 0.45, 0.4, true, 0.16);
+// гондолы с проходами по 1,8–2,6 м
+function gondola(id, x, len, color) {
+  equip(id, x, 3.4, len, 1.6, 0.8, color);
+  box(shopGroup, x, 0, 3.75, len, 1.75, 0.1, mat(0xf1f1f1));
+  fillShelves(x, 3.4, len, 0.38, 4, 0.2, 0.38, true);
+  fillShelves(x, 3.88, len, 0.38, 4, 0.2, 0.38, true);
+}
+gondola("grocery", 1.8, 3.6, 0xf3efe6);
+gondola("drk_isl", 7.2, 3.6, 0xeef3f6);
+// хозтовары вдоль левой стены
+equip("house_sh", 0.15, 2.6, 0.6, 1.8, 3.6, 0xf3f0ea);
+fillShelves(0.2, 2.65, 3.5, 0.55, 4, 0.2, 0.42, false);
+// морозильные лари у левой стены ближе ко входу
+equip("freezer1", 0.4, 0.7, 0.85, 0.9, 1.4, 0xffffff);
+box(shopGroup, 0.45, 0.9, 0.75, 0.75, 0.03, 1.3, mat(0xbfe6ff, { a: 0.6, r: 0.1 }));
+equip("freezer2", 1.5, 0.7, 0.85, 0.9, 1.4, 0xffffff);
+box(shopGroup, 1.55, 0.9, 0.75, 0.75, 0.03, 1.3, mat(0xbfe6ff, { a: 0.6, r: 0.1 }));
+// овощи и фрукты — наклонные стеллажи у правой стены
+function produce(id, z, colors) {
+  equip(id, SW - 0.9, z, 0.75, 0.95, 2.0, 0xb88a5a);
+  for (let i = 0; i < 4; i++) box(shopGroup, SW - 0.85, 0.95, z + 0.06 + i * 0.48, 0.65, 0.18, 0.42, mat(colors[i % colors.length], { r: 0.8 }));
+}
+produce("veg", 2.2, [0xd94f3d, 0x6fb24a, 0xc79a52, 0xf0a33c]);
+produce("fruit", 4.5, [0xf5d547, 0xe2533b, 0x8fc94a, 0xf39c34]);
+// касса у входа справа
+equip("pos", 9.6, 0.9, 2.0, 1.0, 0.6, 0x7fb7a8);
+box(shopGroup, 10.3, 1.0, 1.15, 0.45, 0.32, 0.06, mat(0x1f2937));
+box(shopGroup, 10.33, 1.03, 1.12, 0.39, 0.26, 0.02, mat(0x60a5fa));
+// подсобка
+equip("pick_tbl", 0.8, 8.4, 2.8, 0.92, 0.9, 0xd9c6a5);
+prop(1.0, 0.92, 8.5, 0.45, 0.35, 0.45, 0x2a9d8f); prop(1.7, 0.92, 8.5, 0.45, 0.35, 0.45, 0xf4a261);
+equip("cold_buf", 5.6, 8.7, 2.0, 2.0, 1.1, 0xdbeafe);
+equip("wc_box", 8.0, 8.8, 1.8, 2.2, 1.0, 0xe5e7eb);
+equip("wh_racks", 10.5, 8.2, 3.2, 2.2, 1.6, 0xd6b98c);
+for (let i = 0; i < 6; i++) prop(10.6 + (i % 3) * 1.05, 0.1 + Math.floor(i / 3) * 1.05, 8.3, 0.9, 0.8, 1.4, 0xc8a271);
+for (const [color, list] of propBatches) {
+  const im = new THREE.InstancedMesh(unitBox, mat(color, { r: 0.6 }), list.length);
+  list.forEach((m, i) => im.setMatrixAt(i, m));
+  im.receiveShadow = true;
+  shopGroup.add(im);
 }
 
-makeEquip("dairy", 0.4, 5.25, 2.5, 2.0, 0.7, 0x1e3a5f, (x, z, w) => {
-  addProp(x + 0.08, 0.35, z - 0.02, w - 0.16, 1.45, 0.02, 0x38bdf8, 0.3);
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 10; i++)
-    addProp(x + 0.14 + i * 0.23, 0.42 + s * 0.44, z + 0.08, 0.14, 0.24, 0.14, [0xf8fafc, 0x7dd3fc, 0xfef08a][s]);
-});
-makeEquip("meat", 3.05, 5.25, 1.3, 2.0, 0.7, 0x3b1d2e, (x, z) => {
-  addProp(x + 0.08, 0.35, z - 0.02, 1.14, 1.45, 0.02, 0xfb7185, 0.3);
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 4; i++) addProp(x + 0.14 + i * 0.26, 0.45 + s * 0.42, z + 0.12, 0.2, 0.12, 0.25, 0xfda4af);
-});
-makeEquip("deli_fr", 4.5, 5.25, 1.3, 2.0, 0.7, 0x3a2618, (x, z) => {
-  addProp(x + 0.08, 0.35, z - 0.02, 1.14, 1.45, 0.02, 0xf97316, 0.3);
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 4; i++) addProp(x + 0.15 + i * 0.25, 0.45 + s * 0.42, z + 0.12, 0.16, 0.2, 0.2, 0xfdba74);
-});
-makeEquip("freezer1", 5.45, 3.85, 0.75, 0.9, 1.25, 0x1e3a8a, (x, z) => addProp(x + 0.05, 0.9, z + 0.06, 0.65, 0.03, 1.13, 0x93c5fd, 0.55));
-makeEquip("freezer2", 5.45, 2.45, 0.75, 0.9, 1.25, 0x1d4ed8, (x, z) => addProp(x + 0.05, 0.9, z + 0.06, 0.65, 0.03, 1.13, 0xbfdbfe, 0.55));
-makeEquip("veg", 4.1, 0.45, 1.8, 1.05, 0.8, 0x166534, (x, z) => {
-  for (let i = 0; i < 4; i++) addProp(x + 0.1 + i * 0.42, 1.05, z + 0.08, 0.36, 0.16, 0.64, i % 2 ? 0xef4444 : 0x22c55e);
-});
-makeEquip("fruit", 4.1, 1.45, 1.8, 1.05, 0.8, 0x3f6212, (x, z) => {
-  for (let i = 0; i < 4; i++) addProp(x + 0.1 + i * 0.42, 1.05, z + 0.08, 0.36, 0.16, 0.64, i % 2 ? 0xfacc15 : 0xf97316);
-});
-makeEquip("bread", 5.4, 0.45, 0.8, 1.65, 1.4, 0x78350f, (x, z) => {
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 4; i++) addProp(x - 0.02, 0.5 + s * 0.38, z + 0.15 + i * 0.28, 0.45, 0.14, 0.2, 0xfbbf24);
-});
-makeEquip("grocery", 1.9, 2.75, 2.6, 1.55, 0.78, 0x78350f, (x, z) => {
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 8; i++) addProp(x + 0.1 + i * 0.3, 0.3 + s * 0.4, z - 0.02, 0.22, 0.24, 0.82, i % 2 ? 0xf59e0b : 0xfde68a);
-});
-makeEquip("drk_isl", 1.9, 3.95, 2.6, 1.55, 0.78, 0x4c1d95, (x, z) => {
-  for (let s = 0; s < 3; s++) for (let i = 0; i < 8; i++) addProp(x + 0.1 + i * 0.3, 0.3 + s * 0.4, z - 0.02, 0.22, 0.26, 0.82, i % 2 ? 0xc084fc : 0x38bdf8);
-});
-makeEquip("house_sh", 0.35, 3.2, 0.65, 1.6, 1.7, 0x115e59, (x, z) => {
-  for (let s = 0; s < 3; s++) addProp(x + 0.5, 0.35 + s * 0.4, z + 0.15, 0.2, 0.24, 1.4, 0x2dd4bf);
-});
-makeEquip("pos", 0.35, 1.15, 1.1, 1.0, 1.45, 0x881337, (x, z) => {
-  addProp(x + 0.35, 1.0, z + 0.55, 0.35, 0.28, 0.08, 0x0f172a);
-  addProp(x + 0.38, 1.04, z + 0.52, 0.29, 0.20, 0.02, 0x38bdf8);
-});
-makeEquip("pick_tbl", 1.2, 6.55, 2.6, 0.92, 0.9, 0x581c87, (x, z) => {
-  addProp(x + 0.2, 0.92, z + 0.2, 0.4, 0.35, 0.4, 0xa855f7);
-  addProp(x + 0.8, 0.92, z + 0.2, 0.4, 0.35, 0.4, 0x2dd4bf);
-});
-makeEquip("wh_racks", 7.1, 2.6, 2.4, 2.1, 2.2, 0x78350f, null);
-makeEquip("cold_buf", 7.2, 0.45, 2.2, 1.6, 1.2, 0x0369a1, null);
-makeEquip("wc_box",   6.8, 6.0,  2.8, 1.9, 1.6, 0x334155, null);
-flushProps();
-
+// ============================================================================
+// 4. ТАБЛО ПРОСТЫМИ СЛОВАМИ
+// ============================================================================
 function canvasPlane(cw, ch, pw, ph, opts = {}) {
-  const cv = document.createElement("canvas");
-  cv.width = cw; cv.height = ch;
-  const tex = new THREE.CanvasTexture(cv);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph),
-    new THREE.MeshBasicMaterial({ map: tex, side: opts.double ? THREE.DoubleSide : THREE.FrontSide, transparent: !!opts.transparent }));
+    new THREE.MeshBasicMaterial({ map: tex, side: opts.double ? THREE.DoubleSide : THREE.FrontSide, transparent: !!opts.transparent, toneMapped: false }));
   return { cv, ctx: cv.getContext("2d"), tex, mesh };
 }
+function hang(p, x, y, z, ry) { p.mesh.position.set(x, y, z); p.mesh.rotation.y = ry; shopGroup.add(p.mesh); return p; }
+// Табло 1: куда уходят деньги (висит над центральным проходом, видно с улицы)
+const boardMoney = hang(canvasPlane(1200, 600, 3.4, 1.7), 6.5, 2.6, 2.0, Math.PI);
+// Табло 2: дешевле ли, чем в сети (левая стена)
+const boardChain = hang(canvasPlane(1200, 600, 3.4, 1.7), 0.17, 2.65, 4.4, Math.PI / 2);
+// Табло 3: первые месяцы и риски (правая стена)
+const boardStart = hang(canvasPlane(1200, 600, 3.4, 1.7), SW - 0.17, 2.65, 3.6, -Math.PI / 2);
+// вывеска и штендер на улице
+const sign = canvasPlane(1024, 200, 4.6, 0.9);
+sign.mesh.position.set(7, 3.2, -0.04); sign.mesh.rotation.y = Math.PI; W.add(sign.mesh);
+const chalk = canvasPlane(500, 700, 0.75, 1.05, { double: true });
+chalk.mesh.position.set(8.9, 0.75, -1.1); chalk.mesh.rotation.y = Math.PI - 0.3; W.add(chalk.mesh);
+obstacle(8.6, -1.3, 0.6, 0.4);
 
-// Большое табло «Открытая экономика» — на левой стене над кассой, видно от входа
-const truth = canvasPlane(1024, 512, 2.7, 1.35);
-truth.mesh.position.set(0.1, 2.15, 1.85);
-truth.mesh.rotation.y = Math.PI / 2;
-scene.add(truth.mesh);
+const fmtRub = n => Math.round(n).toLocaleString("ru-RU") + " ₽";
+const fmtK = n => n >= 1e6 ? (n / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " млн ₽" : fmtRub(n);
+const pct1 = x => (x * 100).toFixed(1) + "%";
+const GREEN = "#15803d", RED = "#dc2626", INK = "#1e293b", GREY = "#64748b";
 
-// Табло рисков — на перегородке склада, над морозильными ларями
-const risk = canvasPlane(800, 480, 2.8, 1.68);
-risk.mesh.position.set(6.27, 1.8, 3.2);
-risk.mesh.rotation.y = -Math.PI / 2;
-scene.add(risk.mesh);
-
-// Вывеска над входом (снаружи)
-const sign = canvasPlane(768, 160, 3.2, 0.67);
+function title(c, w, text, color = "#0f766e") {
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, w, 600);
+  c.fillStyle = color; c.fillRect(0, 0, w, 96);
+  c.fillStyle = "#ffffff"; c.font = "bold 52px sans-serif"; c.textAlign = "left";
+  c.fillText(text, 40, 66);
+}
 (() => {
   const c = sign.ctx;
-  c.fillStyle = "#064e3b"; c.fillRect(0, 0, 768, 160);
-  c.strokeStyle = "#2dd4bf"; c.lineWidth = 8; c.strokeRect(6, 6, 756, 148);
-  c.fillStyle = "#ffffff"; c.font = "bold 46px sans-serif"; c.textAlign = "center";
-  c.fillText("НАРОДНЫЙ МАГАЗИН", 384, 74);
-  c.fillStyle = "#6ee7b7"; c.font = "bold 28px sans-serif";
-  c.fillText("ЧЕСТНАЯ ЦЕНА: ЗАКУП + РАСХОДЫ + 1%", 384, 126);
+  c.fillStyle = "#0f766e"; c.fillRect(0, 0, 1024, 200);
+  c.fillStyle = "#ffffff"; c.font = "bold 84px sans-serif"; c.textAlign = "center";
+  c.fillText("НАРОДНЫЙ МАГАЗИН", 512, 110);
+  c.fillStyle = "#ccfbf1"; c.font = "bold 40px sans-serif";
+  c.fillText("Цена без секретов", 512, 170);
   sign.tex.needsUpdate = true;
 })();
-sign.mesh.position.set(2.8, 2.62, -0.05);
-sign.mesh.rotation.y = Math.PI; // смотрит на улицу (−Z)
-scene.add(sign.mesh);
 
-// Ценники над полками
-const TAG_SPECS = [
-  { id: "dairy",   x: 1.65, y: 2.3,  z: 5.15, ry: Math.PI },
-  { id: "meat",    x: 3.7,  y: 2.3,  z: 5.15, ry: Math.PI },
-  { id: "deli_fr", x: 5.15, y: 2.3,  z: 5.15, ry: Math.PI },
-  { id: "veg",     x: 4.0,  y: 1.55, z: 0.85, ry: -Math.PI / 2 },
-  { id: "fruit",   x: 4.0,  y: 1.55, z: 1.85, ry: -Math.PI / 2 },
-  { id: "bread",   x: 5.3,  y: 2.0,  z: 1.15, ry: -Math.PI / 2 },
-  { id: "grocery", x: 3.2,  y: 1.95, z: 2.7,  ry: Math.PI },
-  { id: "drk_isl", x: 3.2,  y: 1.95, z: 3.9,  ry: Math.PI },
-  { id: "freezer1",x: 5.35, y: 1.3,  z: 4.45, ry: -Math.PI / 2 },
-  { id: "house_sh",x: 1.1,  y: 1.95, z: 4.05, ry: Math.PI / 2 },
-];
-TAG_SPECS.forEach(sp => {
-  const t = canvasPlane(440, 240, 0.95, 0.52, { double: true });
-  t.mesh.position.set(sp.x, sp.y, sp.z);
-  t.mesh.rotation.y = sp.ry;
-  t.mesh.userData = { equipId: sp.id, canvas: t.cv, tex: t.tex };
-  scene.add(t.mesh);
-  shelfTagMeshes.push(t.mesh);
-  interactables.push(t.mesh);
-});
-
-// --- ПУЛЬТ у входа: меняет модель прямо в VR
-const PANEL_W = 1024, PANEL_H = 700;
-const panel = canvasPlane(PANEL_W, PANEL_H, 1.25, 0.855);
-panel.mesh.position.set(3.5, 1.3, 2.2);
-panel.mesh.lookAt(2.5, 1.3, 1.0);
-panel.mesh.userData.panel = true;
-scene.add(panel.mesh);
-interactables.push(panel.mesh);
-const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.12, 0.9, 12), stdMat(0x334155));
-stand.position.set(3.5, 0.45, 2.2);
-scene.add(stand);
-addObstacle(3.35, 2.05, 0.3, 0.3);
-let panelButtons = [];
-
-// --- Карточка ценника в VR (висит в мире перед полкой)
-const vrHud = canvasPlane(640, 380, 0.84, 0.5, { transparent: true });
-vrHud.mesh.visible = false;
-vrHud.mesh.renderOrder = 10;
-vrHud.mesh.material.depthTest = false;
-scene.add(vrHud.mesh);
-
-// --- Покупатели
-const peopleGroup = new THREE.Group();
-scene.add(peopleGroup);
-const agents = [];
-const bodyGeo = new THREE.CylinderGeometry(0.16, 0.18, 1.25, 10);
-const headGeo = new THREE.SphereGeometry(0.14, 10, 10);
-for (let i = 0; i < 12; i++) {
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(bodyGeo, stdMat(i < 10 ? 0x38bdf8 : 0xc084fc));
-  body.position.y = 0.65;
-  const head = new THREE.Mesh(headGeo, stdMat(0xf1f5f9));
-  head.position.y = 1.45;
-  g.add(body, head);
-  peopleGroup.add(g);
-  agents.push({ g, t: i / 12, speed: 0.04 + (i % 4) * 0.008, isCourier: i >= 10, lane: i % 2 });
+// сколько покупателей нужно, чтобы стать дешевле сети
+function trafficToBeatChain() {
+  const keep = S.offC;
+  let need = null;
+  for (let v = 80; v <= 2000; v += 10) { S.offC = v; if (calcEconomics().saveRub >= 0) { need = v; break; } }
+  S.offC = keep;
+  return need;
 }
 
-// ============================================================================
-// 4. ОТРИСОВКА ТАБЛО И ИНТЕРФЕЙСА
-// ============================================================================
-const fmtRub = n => Math.round(n).toLocaleString("ru-RU") + " ₽";
-const fmtMln = n => (n / 1e6).toLocaleString("ru-RU", { maximumFractionDigits: 1 }) + " млн ₽";
-const pct1 = x => (x * 100).toFixed(1) + "%";
-
-function redraw3DBoards(e) {
-  const c = truth.ctx;
-  c.fillStyle = "#081720"; c.fillRect(0, 0, 1024, 512);
-  c.strokeStyle = "#2dd4bf"; c.lineWidth = 8; c.strokeRect(8, 8, 1008, 496);
-  c.fillStyle = "#99f6e4"; c.font = "bold 34px sans-serif"; c.textAlign = "left";
-  c.fillText("ОТКРЫТАЯ ЭКОНОМИКА «НАРОДНОГО»", 36, 56);
-  c.fillStyle = "#94a3b8"; c.font = "24px sans-serif";
-  c.fillText(`Поток: ${e.totC} чеков/день · расходы ${fmtRub(S.opex)}/мес · месяц ${S.monthIdx} · ${e.vatOn ? "с НДС 5%" : "без НДС"}`, 36, 94);
-
-  const bx = 36, by = 120, bw = 952, bh = 56;
-  const w1 = bw * e.shareGoods;
-  const w3 = Math.max(10, bw * e.shareDev);
-  const w2 = Math.max(0, bw - w1 - w3);
-  c.fillStyle = "#0284c7"; c.fillRect(bx, by, w1, bh);
-  c.fillStyle = "#d97706"; c.fillRect(bx + w1, by, w2, bh);
-  c.fillStyle = "#10b981"; c.fillRect(bx + w1 + w2, by, w3, bh);
-  c.strokeStyle = "#fff"; c.lineWidth = 2; c.strokeRect(bx, by, bw, bh);
-  c.fillStyle = "#fff"; c.font = "bold 22px sans-serif"; c.textAlign = "center";
-  c.fillText(`Товар ${pct1(e.shareGoods)}`, bx + w1 / 2, by + 36);
-  if (w2 > 150) c.fillText(`Расходы и налоги ${pct1(e.shareFixed + e.shareVarTax)}`, bx + w1 + w2 / 2, by + 36);
-
-  c.textAlign = "left";
-  c.fillStyle = "#0f2532"; c.fillRect(36, 200, 460, 280);
-  c.strokeStyle = "#38bdf8"; c.lineWidth = 3; c.strokeRect(36, 200, 460, 280);
-  c.fillStyle = "#7dd3fc"; c.font = "bold 24px sans-serif"; c.fillText("КУДА ИДЁТ ВАШ ЧЕК:", 56, 238);
-  c.fillStyle = "#e2e8f0"; c.font = "22px sans-serif";
+function drawBoards(e) {
   const perC = DAYS * e.totC;
-  c.fillText(`• Закуп + логистика: ${fmtRub(S.cogsBasket)}`, 56, 278);
-  c.fillText(`• Аренда, зарплаты, свет: +${fmtRub(e.fixedTotal / perC)}`, 56, 312);
-  c.fillText(`• Списания, эквайринг, налоги: +${fmtRub((e.varCost + e.tax) / perC)}`, 56, 346);
-  c.fillText(`• Фонд новых магазинов: ${e.netAfterTax >= 0 ? "+" : ""}${fmtRub(e.netAfterTax / perC)}`, 56, 380);
-  c.fillStyle = "#fde047"; c.font = "bold 28px sans-serif";
-  c.fillText(`Наценка ${pct1(e.actualMk)} → чек ${fmtRub(e.checkSell)}`, 56, 444);
-
-  const pos = e.saveRub >= 0;
-  c.fillStyle = pos ? "#063b2c" : "#450a18"; c.fillRect(528, 200, 460, 280);
-  c.strokeStyle = pos ? "#10b981" : "#f43f5e"; c.lineWidth = 3; c.strokeRect(528, 200, 460, 280);
-  c.fillStyle = pos ? "#6ee7b7" : "#fda4af"; c.font = "bold 24px sans-serif";
-  c.fillText("ВЫГОДА ДЛЯ ПОКУПАТЕЛЯ:", 550, 238);
-  c.fillStyle = "#e2e8f0"; c.font = "22px sans-serif";
-  c.fillText(`Сеть (наценка ${S.netMk}%, закуп −${S.gapPct}%):`, 550, 278);
-  c.fillText(`${fmtRub(e.checkNetSell)}`, 550, 308);
-  c.fillText(`Народный магазин: ${fmtRub(e.checkSell)}`, 550, 342);
-  c.fillStyle = pos ? "#34d399" : "#fb7185"; c.font = "bold 36px sans-serif";
-  c.fillText(pos ? `Экономия ${fmtRub(e.saveRub)}` : `Дороже на ${fmtRub(-e.saveRub)}`, 550, 398);
-  c.fillStyle = "#cbd5e1"; c.font = "21px sans-serif";
-  c.fillText(pos ? `≈ ${fmtRub(e.saveRub * 30)} в месяц на семью` : "Нужно больше чеков или закуп дешевле", 550, 446);
-  truth.tex.needsUpdate = true;
-
-  const rc = risk.ctx;
-  rc.fillStyle = "#1a1412"; rc.fillRect(0, 0, 800, 480);
-  rc.strokeStyle = "#f59e0b"; rc.lineWidth = 6; rc.strokeRect(6, 6, 788, 468);
-  rc.fillStyle = "#fcd34d"; rc.font = "bold 28px sans-serif"; rc.textAlign = "left";
-  rc.fillText("СКРЫТЫЕ РИСКИ МОДЕЛИ «РАСХОДЫ + 1%»", 28, 50);
-  const lines = [
-    [`1. Месяц 1: честная наценка ${pct1(e.m1HonestMk)}`, `   держать ${pct1(e.tgtMk)} с 1-го дня → дотация ${fmtRub(e.rampSubsidy)}`],
-    [`2. Закуп дороже сети на ${S.gapPct}%`, `   выгода исчезает при разнице > ${pct1(Math.max(0, e.breakEvenGap))}`],
-    [`3. Оборот ${fmtMln(e.annRev)}/год`, e.vatOn ? "   выше 20 млн → НДС 5% уже в цене" : (e.annRev > VAT_LIMIT ? "   НДС обязателен, но ОТКЛЮЧЁН!" : "   ниже порога НДС")],
-    [`4. Списания +1% или поломка ≈ весь фонд +${S.devPct}%`, `   буфер на поломки: ${S.riskBufPct}%`],
-    [`5. Касса: ${e.totC} из ${POS_LIMIT} чеков/день`, S.delivMode === "client" ? "   доставку оплачивает заказчик" : "   зал дотирует онлайн-доставку!"],
+  const parts = [
+    ["Поставщику за товар", S.cogsBasket, "#3b82f6"],
+    ["Аренда, зарплата, свет", e.fixedTotal / perC, "#f59e0b"],
+    ["Порча товара и банк", e.varCost / perC, "#a855f7"],
+    ["Налоги государству", (e.usn + e.vat) / perC, "#ef4444"],
+    ["На новые магазины", Math.max(0, e.netAfterTax) / perC, "#22c55e"],
   ];
-  let y = 98;
-  lines.forEach(([a, b]) => {
-    rc.fillStyle = "#f8fafc"; rc.font = "23px sans-serif"; rc.fillText(a, 28, y);
-    rc.fillStyle = "#94a3b8"; rc.font = "19px sans-serif"; rc.fillText(b, 28, y + 27);
-    y += 70;
+  // --- табло 1
+  let c = boardMoney.ctx;
+  title(c, 1200, `Куда уходят ваши ${fmtRub(e.checkSell)}`);
+  let x = 40;
+  const total = parts.reduce((s, p) => s + p[1], 0);
+  parts.forEach(([, v, col]) => { const w = 1120 * v / total; c.fillStyle = col; c.fillRect(x, 125, w, 70); x += w; });
+  c.font = "38px sans-serif";
+  parts.forEach(([label, v, col], i) => {
+    const y = 262 + i * 64;
+    c.fillStyle = col; c.fillRect(40, y - 34, 40, 40);
+    c.fillStyle = INK; c.textAlign = "left"; c.fillText(label, 100, y);
+    c.textAlign = "right"; c.font = "bold 40px sans-serif"; c.fillText(fmtRub(v), 1160, y); c.font = "38px sans-serif";
   });
-  risk.tex.needsUpdate = true;
+  c.textAlign = "left"; c.fillStyle = GREY; c.font = "28px sans-serif";
+  c.fillText("Это средняя покупка. Себе магазин ничего сверху не берёт.", 40, 585);
+  boardMoney.tex.needsUpdate = true;
 
-  shelfTagMeshes.forEach(mesh => {
-    const spec = SAMPLE_SKUS.find(s => s.id === mesh.userData.equipId);
-    if (!spec || spec.inCost <= 0) return;
-    const ctx = mesh.userData.canvas.getContext("2d");
-    const p = skuPrices(spec, e);
-    ctx.fillStyle = "#0b1922"; ctx.fillRect(0, 0, 440, 240);
-    ctx.strokeStyle = p.diff >= 0 ? "#2dd4bf" : "#f43f5e"; ctx.lineWidth = 6; ctx.strokeRect(4, 4, 432, 232);
-    ctx.fillStyle = "#99f6e4"; ctx.font = "bold 26px sans-serif"; ctx.textAlign = "left";
-    ctx.fillText(spec.sku, 18, 38);
-    ctx.fillStyle = "#cbd5e1"; ctx.font = "20px sans-serif";
-    ctx.fillText(`Закуп + доставка: ${spec.inCost.toFixed(2)} ₽`, 18, 76);
-    ctx.fillText(`Расходы и налоги: +${p.expPart.toFixed(2)} ₽`, 18, 104);
-    ctx.fillText(`Фонд ${S.devPct}%: +${p.devPart.toFixed(2)} ₽`, 18, 132);
-    ctx.fillStyle = "#fde047"; ctx.font = "bold 38px sans-serif";
-    ctx.fillText(`${p.sellP.toFixed(2)} ₽`, 18, 196);
-    ctx.fillStyle = p.diff >= 0 ? "#34d399" : "#fb7185"; ctx.font = "bold 21px sans-serif";
-    ctx.fillText(`Сеть ≈ ${p.netP.toFixed(0)} ₽`, 230, 176);
-    ctx.fillText(p.diff >= 0 ? `дешевле на ${p.diff.toFixed(0)} ₽` : `дороже на ${(-p.diff).toFixed(0)} ₽`, 230, 204);
-    mesh.userData.tex.needsUpdate = true;
-  });
+  // --- табло 2
+  c = boardChain.ctx;
+  const cheaper = e.saveRub >= 0;
+  title(c, 1200, "Дешевле, чем в обычной сети?", cheaper ? "#15803d" : "#b91c1c");
+  c.textAlign = "left"; c.fillStyle = INK; c.font = "40px sans-serif";
+  c.fillText(`У нас: ${fmtRub(e.checkSell)}      В сети: ${fmtRub(e.checkNetSell)}`, 40, 160);
+  c.fillStyle = cheaper ? GREEN : RED; c.font = "bold 64px sans-serif";
+  c.fillText(cheaper ? `ДА, дешевле на ${fmtRub(e.saveRub)}` : `НЕТ, дороже на ${fmtRub(-e.saveRub)}`, 40, 245);
+  c.fillStyle = INK; c.font = "bold 34px sans-serif";
+  c.fillText(cheaper ? "Почему получилось:" : "Почему дороже:", 40, 310);
+  c.font = "32px sans-serif";
+  const why = cheaper
+    ? [`• Сеть берёт с покупателя +${S.netMk}%, мы — только расходы и 1%`, `• Покупателей хватает: ${e.totC} в день`]
+    : [`• Сеть покупает товар на ${S.gapPct}% дешевле — у неё огромные объёмы`,
+       e.vatOn ? `• Оборот больше 20 млн в год → налог НДС: +${fmtRub(e.vat / perC)} в чеке` : `• Аренда и зарплаты делятся всего на ${e.totC} покупок в день`];
+  why.forEach((t, i) => c.fillText(t, 40, 356 + i * 44));
+  c.font = "bold 34px sans-serif"; c.fillText(cheaper ? "Чтобы так и осталось:" : "Как стать дешевле:", 40, 470);
+  c.font = "32px sans-serif";
+  const need = cheaper ? null : trafficToBeatChain();
+  const how = cheaper
+    ? ["• держать поток покупателей и не раздувать расходы"]
+    : [`• закупать вместе с другими магазинами (разница должна быть < ${Math.max(0, e.breakEvenGap * 100).toFixed(0)}%)`,
+       need ? `• или привести ${need} покупателей в день вместо ${S.offC}` : "• одним потоком покупателей не догнать — нужен дешёвый закуп"];
+  how.forEach((t, i) => c.fillText(t, 40, 516 + i * 44));
+  boardChain.tex.needsUpdate = true;
 
+  // --- табло 3
+  c = boardStart.ctx;
+  title(c, 1200, "Первые месяцы — самое трудное", "#b45309");
+  c.textAlign = "left"; c.fillStyle = INK; c.font = "36px sans-serif";
+  c.fillText(`В 1-й месяц придёт меньше людей: ~${e.m1C} в день вместо ${S.offC + S.onC}.`, 40, 160);
+  c.fillText("Расходы те же, а делятся на меньше покупок —", 40, 210);
+  c.fillText(`честная цена была бы на ${pct1(e.m1HonestMk)} выше закупки.`, 40, 256);
+  c.fillStyle = "#b45309"; c.font = "bold 44px sans-serif";
+  c.fillText(`Чтобы цены были низкими сразу,`, 40, 330);
+  c.fillText(`нужно вложить ${fmtRub(e.rampSubsidy)} на 5 месяцев.`, 40, 384);
+  c.fillStyle = GREY; c.font = "32px sans-serif";
+  c.fillText(`Ещё риск: сломался холодильник — и деньги на новые`, 40, 460);
+  c.fillText(`магазины (${fmtRub(Math.max(0, e.netAfterTax))} в месяц) уйдут на ремонт.`, 40, 504);
+  c.fillText(e.totC > POS_LIMIT ? `Касса не успевает: ${e.totC} покупок в день — нужна вторая.` : `Одна касса справляется: ${e.totC} покупок в день.`, 40, 560);
+  boardStart.tex.needsUpdate = true;
+
+  // --- штендер у входа
+  c = chalk.ctx;
+  c.fillStyle = "#2f4f3f"; c.fillRect(0, 0, 500, 700);
+  c.strokeStyle = "#c8a46a"; c.lineWidth = 18; c.strokeRect(9, 9, 482, 682);
+  c.fillStyle = "#ffffff"; c.textAlign = "center"; c.font = "bold 46px sans-serif";
+  c.fillText("КАК У НАС", 250, 90); c.fillText("СЧИТАЕТСЯ ЦЕНА", 250, 145);
+  c.font = "38px sans-serif"; c.fillStyle = "#e2f5ea";
+  ["цена поставщика", "+ аренда и зарплата", "+ налоги", "+ 1% на новые", "магазины"].forEach((t, i) => c.fillText(t, 250, 230 + i * 56));
+  c.fillStyle = "#fde68a"; c.font = "bold 40px sans-serif";
+  c.fillText("Заходите — всё", 250, 560); c.fillText("написано внутри", 250, 610);
+  chalk.tex.needsUpdate = true;
+
+  drawTags(e);
   drawPanel(e);
 }
 
-// --- Пульт (кнопки рисуются на canvas, нажатие — по UV-координате луча)
+// --- ценники
+const TAGS = [
+  ["dairy", 2.85, 2.35, 6.7, Math.PI], ["meat", 8.3, 2.35, 6.7, Math.PI], ["deli_fr", 10.5, 2.35, 6.7, Math.PI],
+  ["bread", 12.6, 1.95, 6.75, Math.PI], ["grocery", 3.6, 2.05, 3.35, Math.PI], ["drk_isl", 9.0, 2.05, 3.35, Math.PI],
+  ["house_sh", 0.8, 2.15, 4.4, Math.PI / 2], ["freezer1", 1.3, 1.35, 2.2, Math.PI], ["veg", SW - 1.0, 1.5, 3.2, -Math.PI / 2],
+  ["fruit", SW - 1.0, 1.5, 5.5, -Math.PI / 2],
+];
+const tagMeshes = TAGS.map(([id, x, y, z, ry]) => {
+  const t = canvasPlane(520, 300, 0.85, 0.49, { double: true });
+  t.mesh.position.set(x, y, z); t.mesh.rotation.y = ry;
+  t.mesh.userData = { equipId: id, t };
+  shopGroup.add(t.mesh); interactables.push(t.mesh);
+  return t.mesh;
+});
+function drawTag(c, spec, e, w, h) {
+  const p = skuPrices(spec, e);
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, w, h);
+  c.fillStyle = p.diff >= 0 ? "#16a34a" : "#dc2626"; c.fillRect(0, 0, w, 14);
+  c.textAlign = "left"; c.fillStyle = INK; c.font = "bold 34px sans-serif"; c.fillText(spec.sku, 22, 58);
+  c.font = "bold 70px sans-serif"; c.fillText(`${p.sellP.toFixed(2)} ₽`, 22, 140);
+  c.font = "26px sans-serif"; c.fillStyle = GREY;
+  c.fillText(`поставщику ${spec.inCost.toFixed(2)} · магазину ${p.expPart.toFixed(2)}`, 22, 186);
+  c.fillText(`на новые магазины ${p.devPart.toFixed(2)} ₽`, 22, 220);
+  c.fillStyle = p.diff >= 0 ? "#15803d" : "#dc2626"; c.font = "bold 30px sans-serif";
+  c.fillText(`В сети ≈ ${p.netP.toFixed(0)} ₽ — у нас ${p.diff >= 0 ? "дешевле" : "дороже"} на ${Math.abs(p.diff).toFixed(0)} ₽`, 22, 270);
+}
+function drawTags(e) {
+  tagMeshes.forEach(m => {
+    const spec = SAMPLE_SKUS.find(s => s.id === m.userData.equipId);
+    drawTag(m.userData.t.ctx, spec, e, 520, 300);
+    m.userData.t.tex.needsUpdate = true;
+  });
+}
+
+// --- пульт у входа
+const PW = 1024, PH = 760;
+const panel = canvasPlane(PW, PH, 1.2, 0.89);
+panel.mesh.position.set(4.6, 1.35, 1.6);
+panel.mesh.lookAt(6.9, 1.35, -1.0);
+panel.mesh.userData.panel = true;
+shopGroup.add(panel.mesh); interactables.push(panel.mesh);
+const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.14, 0.95, 12), mat(0x94a3b8, { m: 0.5 }));
+stand.position.set(4.6, 0.47, 1.6); shopGroup.add(stand);
+obstacle(4.45, 1.45, 0.3, 0.3);
+let panelButtons = [];
 function drawPanel(e) {
   const c = panel.ctx;
   panelButtons = [];
-  c.fillStyle = "#0a1820"; c.fillRect(0, 0, PANEL_W, PANEL_H);
-  c.strokeStyle = "#2dd4bf"; c.lineWidth = 8; c.strokeRect(6, 6, PANEL_W - 12, PANEL_H - 12);
-  c.fillStyle = "#99f6e4"; c.font = "bold 40px sans-serif"; c.textAlign = "left";
-  c.fillText("ПУЛЬТ МОДЕЛИ", 36, 62);
-  c.fillStyle = "#94a3b8"; c.font = "24px sans-serif";
-  c.fillText("Наведи луч и нажми курок", 400, 60);
-
+  c.fillStyle = "#ffffff"; c.fillRect(0, 0, PW, PH);
+  c.fillStyle = "#0f766e"; c.fillRect(0, 0, PW, 84);
+  c.fillStyle = "#fff"; c.font = "bold 44px sans-serif"; c.textAlign = "left";
+  c.fillText("ПУЛЬТ: что будет, если…", 30, 58);
   const btn = (x, y, w, h, label, act, on = false) => {
-    c.fillStyle = on ? "#0f766e" : "#1e293b"; c.fillRect(x, y, w, h);
-    c.strokeStyle = on ? "#5eead4" : "#475569"; c.lineWidth = 3; c.strokeRect(x, y, w, h);
-    c.fillStyle = "#f1f5f9"; c.font = "bold 30px sans-serif"; c.textAlign = "center";
-    c.fillText(label, x + w / 2, y + h / 2 + 11);
-    c.textAlign = "left";
+    c.fillStyle = on ? "#0d9488" : "#e2e8f0"; c.fillRect(x, y, w, h);
+    c.fillStyle = on ? "#ffffff" : INK; c.font = "bold 32px sans-serif"; c.textAlign = "center";
+    c.fillText(label, x + w / 2, y + h / 2 + 12); c.textAlign = "left";
     panelButtons.push({ x, y, w, h, act });
   };
   const row = (y, label, value, dec, inc) => {
-    c.fillStyle = "#e2e8f0"; c.font = "28px sans-serif"; c.fillText(label, 36, y + 44);
-    btn(560, y, 90, 64, "−", dec);
-    c.fillStyle = "#7dd3fc"; c.font = "bold 32px sans-serif"; c.textAlign = "center";
-    c.fillText(value, 760, y + 44); c.textAlign = "left";
-    btn(870, y, 90, 64, "+", inc);
+    c.fillStyle = INK; c.font = "32px sans-serif"; c.fillText(label, 30, y + 44);
+    btn(600, y, 84, 64, "−", dec);
+    c.fillStyle = "#0369a1"; c.font = "bold 34px sans-serif"; c.textAlign = "center"; c.fillText(value, 790, y + 45); c.textAlign = "left";
+    btn(900, y, 84, 64, "+", inc);
   };
-  row(96, "Покупателей в день", String(S.offC), () => setVal("offC", S.offC - 20, 80, 500), () => setVal("offC", S.offC + 20, 80, 500));
-  row(176, "Месяц разгона", `${S.monthIdx} (${Math.round(RAMP[S.monthIdx - 1] * 100)}%)`, () => setVal("monthIdx", S.monthIdx - 1, 1, 12), () => setVal("monthIdx", S.monthIdx + 1, 1, 12));
-  row(256, "Закуп дороже сети", `${S.gapPct}%`, () => setVal("gapPct", S.gapPct - 2, 0, 25), () => setVal("gapPct", S.gapPct + 2, 0, 25));
-
-  c.fillStyle = "#e2e8f0"; c.font = "28px sans-serif"; c.fillText("НДС", 36, 380);
-  btn(250, 336, 230, 64, "Авто 20 млн", () => setSeg("taxMode", "auto"), S.taxMode === "auto");
-  btn(495, 336, 220, 64, "Без НДС", () => setSeg("taxMode", "none"), S.taxMode === "none");
-  btn(730, 336, 230, 64, "НДС 5%", () => setSeg("taxMode", "vat"), S.taxMode === "vat");
-  c.fillStyle = "#e2e8f0"; c.fillText("Цена", 36, 460);
-  btn(250, 416, 345, 64, "Расходы + 1%", () => setSeg("priceMode", "auto"), S.priceMode === "auto");
-  btn(615, 416, 345, 64, `Фикс ${S.capMk}%`, () => setSeg("priceMode", "cap"), S.priceMode === "cap");
-
-  const pos = e.saveRub >= 0;
-  c.fillStyle = pos ? "#063b2c" : "#450a18"; c.fillRect(36, 508, PANEL_W - 72, 160);
-  c.fillStyle = "#fde047"; c.font = "bold 34px sans-serif";
-  c.fillText(`Наценка ${pct1(e.actualMk)} · чек ${fmtRub(e.checkSell)}`, 60, 556);
-  c.fillStyle = pos ? "#34d399" : "#fb7185"; c.font = "bold 34px sans-serif";
-  c.fillText(pos ? `Дешевле сети на ${fmtRub(e.saveRub)} (${pct1(e.savePct)})` : `Дороже сети на ${fmtRub(-e.saveRub)}`, 60, 604);
-  c.fillStyle = e.netAfterTax >= 0 ? "#a7f3d0" : "#fda4af"; c.font = "28px sans-serif";
-  c.fillText(`Фонд развития: ${fmtRub(e.netAfterTax)} в месяц`, 60, 648);
+  row(104, "Покупателей в день", String(S.offC), () => setVal("offC", S.offC - 20, 80, 1500), () => setVal("offC", S.offC + 20, 80, 1500));
+  row(184, "Какой месяц работаем", `${S.monthIdx}-й`, () => setVal("monthIdx", S.monthIdx - 1, 1, 12), () => setVal("monthIdx", S.monthIdx + 1, 1, 12));
+  row(264, "Сеть берёт товар дешевле на", `${S.gapPct}%`, () => setVal("gapPct", S.gapPct - 2, 0, 25), () => setVal("gapPct", S.gapPct + 2, 0, 25));
+  c.fillStyle = INK; c.font = "32px sans-serif"; c.fillText("Налог НДС", 30, 390);
+  btn(300, 346, 220, 64, "по закону", () => setSeg("taxMode", "auto"), S.taxMode === "auto");
+  btn(532, 346, 220, 64, "нет", () => setSeg("taxMode", "none"), S.taxMode === "none");
+  btn(764, 346, 220, 64, "есть", () => setSeg("taxMode", "vat"), S.taxMode === "vat");
+  c.fillStyle = INK; c.fillText("Цена", 30, 470);
+  btn(300, 426, 330, 64, "честная", () => setSeg("priceMode", "auto"), S.priceMode === "auto");
+  btn(654, 426, 330, 64, `обещанная +${S.capMk}%`, () => setSeg("priceMode", "cap"), S.priceMode === "cap");
+  const ok = e.saveRub >= 0;
+  c.fillStyle = ok ? "#dcfce7" : "#fee2e2"; c.fillRect(20, 520, PW - 40, 220);
+  c.fillStyle = INK; c.font = "36px sans-serif";
+  c.fillText(`Средний чек у нас: ${fmtRub(e.checkSell)}, в сети: ${fmtRub(e.checkNetSell)}`, 44, 578);
+  c.fillStyle = ok ? GREEN : RED; c.font = "bold 52px sans-serif";
+  c.fillText(ok ? `Дешевле сети на ${fmtRub(e.saveRub)} ✓` : `Дороже сети на ${fmtRub(-e.saveRub)} ✗`, 44, 650);
+  c.fillStyle = GREY; c.font = "30px sans-serif";
+  c.fillText(e.netAfterTax >= 0 ? `На новые магазины: ${fmtRub(e.netAfterTax)} в месяц` : `Убыток: ${fmtRub(-e.netAfterTax)} в месяц — доплачивает владелец`, 44, 708);
   panel.tex.needsUpdate = true;
 }
-
 function setVal(key, v, min, max) {
   S[key] = Math.max(min, Math.min(max, v));
   const map = { offC: "inOffC", monthIdx: "inMonth", gapPct: "inGap" };
   if (map[key]) document.getElementById(map[key]).value = S[key];
   refreshUI();
 }
-function setSeg(key, val) {
-  S[key] = val;
-  syncSegButtons();
-  refreshUI();
-}
+function setSeg(key, val) { S[key] = val; syncSegButtons(); refreshUI(); }
 function syncSegButtons() {
   const groups = { priceModeGroup: ["pm", S.priceMode], delivModeGroup: ["dm", S.delivMode], taxGroup: ["tx", S.taxMode] };
-  for (const [id, [attr, val]] of Object.entries(groups)) {
+  for (const [id, [attr, val]] of Object.entries(groups))
     document.querySelectorAll(`#${id} .seg-b`).forEach(b => b.classList.toggle("active", b.dataset[attr] === val));
-  }
   document.getElementById("capMarkupWrap").style.display = S.priceMode === "cap" ? "block" : "none";
 }
 function pressPanel(uv) {
-  const px = uv.x * PANEL_W, py = (1 - uv.y) * PANEL_H;
+  const px = uv.x * PW, py = (1 - uv.y) * PH;
   const b = panelButtons.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h);
-  if (b) { b.act(); return true; }
-  return false;
+  if (b) b.act();
 }
 
+// --- карточка в VR
+const vrCard = canvasPlane(520, 300, 0.78, 0.45, { transparent: true });
+vrCard.mesh.visible = false; vrCard.mesh.renderOrder = 10; vrCard.mesh.material.depthTest = false;
+scene.add(vrCard.mesh);
 function drawVRCard(id, e) {
   const spec = SAMPLE_SKUS.find(s => s.id === id);
   if (!spec) return false;
-  const c = vrHud.ctx;
-  c.clearRect(0, 0, 640, 380);
-  c.fillStyle = "rgba(8, 18, 26, 0.95)"; c.fillRect(0, 0, 640, 380);
-  c.strokeStyle = "#2dd4bf"; c.lineWidth = 6; c.strokeRect(4, 4, 632, 372);
-  c.fillStyle = "#99f6e4"; c.font = "bold 32px sans-serif"; c.textAlign = "left";
-  c.fillText(spec.title, 26, 50);
-  c.fillStyle = "#cbd5e1"; c.font = "22px sans-serif";
-  c.fillText(spec.sku, 26, 84);
-  if (spec.inCost > 0) {
-    const p = skuPrices(spec, e);
-    c.fillText(`Закуп + доставка: ${spec.inCost.toFixed(2)} ₽`, 26, 134);
-    c.fillText(`Расходы магазина и налоги: +${p.expPart.toFixed(2)} ₽`, 26, 168);
-    c.fillText(`Фонд новых магазинов (${S.devPct}%): +${p.devPart.toFixed(2)} ₽`, 26, 202);
-    c.fillStyle = "#fde047"; c.font = "bold 40px sans-serif";
-    c.fillText(`${p.sellP.toFixed(2)} ₽`, 26, 268);
-    c.fillStyle = p.diff >= 0 ? "#34d399" : "#fb7185"; c.font = "bold 28px sans-serif";
-    c.fillText(`Сеть ≈ ${p.netP.toFixed(0)} ₽ · ${p.diff >= 0 ? "дешевле" : "дороже"} на ${Math.abs(p.diff).toFixed(0)} ₽`, 26, 316);
-  } else {
-    wrapText(c, spec.desc, 26, 140, 590, 30);
-    c.fillStyle = "#fde047"; c.font = "bold 30px sans-serif";
-    c.fillText(`Поток сейчас: ${e.totC} чеков/день`, 26, 270);
+  const c = vrCard.ctx;
+  if (spec.inCost > 0) drawTag(c, spec, e, 520, 300);
+  else {
+    c.fillStyle = "#ffffff"; c.fillRect(0, 0, 520, 300);
+    c.fillStyle = "#0f766e"; c.fillRect(0, 0, 520, 14);
+    c.fillStyle = INK; c.textAlign = "left"; c.font = "bold 36px sans-serif"; c.fillText(spec.title, 22, 64);
+    c.font = "26px sans-serif"; c.fillStyle = GREY; wrapText(c, spec.desc, 22, 112, 476, 34);
+    c.fillStyle = INK; c.font = "bold 30px sans-serif"; c.fillText(`Сейчас: ${e.totC} покупок в день`, 22, 270);
   }
-  c.fillStyle = "#64748b"; c.font = "18px sans-serif";
-  c.fillText("Боковая кнопка (grip) — закрыть", 26, 360);
-  vrHud.tex.needsUpdate = true;
+  vrCard.tex.needsUpdate = true;
   return true;
 }
 function wrapText(c, text, x, y, maxW, lh) {
@@ -659,8 +711,82 @@ function wrapText(c, text, x, y, maxW, lh) {
   if (line) c.fillText(line, x, y);
 }
 
-let eco = calcEconomics();
+// ============================================================================
+// 5. ЛЮДИ (руки, ноги, походка) — у каждого свой маршрут, никто не толкается
+// ============================================================================
+const SKIN = [0xf1c7a5, 0xe0ac86, 0xc68c64, 0xf5d3b8];
+const capsule = new THREE.CapsuleGeometry(0.075, 0.42, 4, 8);
+const armGeo = new THREE.CapsuleGeometry(0.05, 0.42, 4, 8);
+const headGeo = new THREE.SphereGeometry(0.115, 14, 12);
+const torsoGeo = new THREE.CapsuleGeometry(0.17, 0.36, 4, 10);
+function person(shirt, pants, skin, hair, extra) {
+  const g = new THREE.Group();
+  const limb = (geo, m, x, y) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); const l = new THREE.Mesh(geo, m); l.position.y = -0.27; l.castShadow = true; piv.add(l); g.add(piv); return piv; };
+  const legL = limb(capsule, mat(pants), -0.09, 0.86), legR = limb(capsule, mat(pants), 0.09, 0.86);
+  const torso = new THREE.Mesh(torsoGeo, mat(shirt)); torso.position.y = 1.15; torso.scale.set(1, 1, 0.7); torso.castShadow = true; g.add(torso);
+  const armL = limb(armGeo, mat(shirt), -0.23, 1.42), armR = limb(armGeo, mat(shirt), 0.23, 1.42);
+  const head = new THREE.Mesh(headGeo, mat(skin)); head.position.y = 1.62; head.castShadow = true; g.add(head);
+  const hr = new THREE.Mesh(headGeo, mat(hair)); hr.position.set(0, 1.66, 0.02); hr.scale.set(1.04, 0.75, 1.04); g.add(hr);
+  if (extra === "basket") box(g, 0.2, 0.7, -0.15, 0.32, 0.2, 0.22, mat(0xe11d48));
+  if (extra === "courier") box(g, -0.22, 1.0, 0.14, 0.44, 0.46, 0.34, mat(0x22c55e));
+  W.add(g);
+  return { g, legL, legR, armL, armR, phase: Math.random() * 6 };
+}
+function animateWalk(p, moving, dt) {
+  p.phase += dt * (moving ? 7 : 0);
+  const s = moving ? Math.sin(p.phase) * 0.55 : 0;
+  p.legL.rotation.x = s; p.legR.rotation.x = -s; p.armL.rotation.x = -s * 0.8; p.armR.rotation.x = s * 0.8;
+}
+// маршрут: замкнутый (loop) или туда-обратно с паузами
+function walker(p, pts, speed, loop, offset = 0) {
+  const segs = []; let L = 0;
+  const all = loop ? [...pts, pts[0]] : pts;
+  for (let i = 0; i < all.length - 1; i++) { const l = Math.hypot(all[i + 1][0] - all[i][0], all[i + 1][1] - all[i][1]); segs.push(l); L += l; }
+  return { p, all, segs, L, speed, loop, d: offset * L, dir: 1, wait: 0 };
+}
+function stepWalker(w, dt) {
+  let moving = true;
+  if (w.wait > 0) { w.wait -= dt; moving = false; }
+  else {
+    w.d += w.speed * dt * w.dir;
+    if (w.loop) w.d = ((w.d % w.L) + w.L) % w.L;
+    else if (w.d >= w.L || w.d <= 0) { w.d = Math.max(0, Math.min(w.L, w.d)); w.dir *= -1; w.wait = 2.5; }
+  }
+  let d = w.d, i = 0;
+  while (i < w.segs.length - 1 && d > w.segs[i]) { d -= w.segs[i]; i++; }
+  const a = w.all[i], b = w.all[i + 1], f = Math.min(1, d / w.segs[i]);
+  const x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f;
+  w.p.g.position.set(x, 0, z);
+  if (moving) { const dx = (b[0] - a[0]) * w.dir, dz = (b[1] - a[1]) * w.dir; w.p.g.rotation.y = Math.atan2(dx, dz); }
+  animateWalk(w.p, moving, dt);
+}
+const LOOP_A = [[1.5, 2.8], [5.7, 2.8], [5.7, 4.9], [1.5, 4.9]];
+const LOOP_B = [[6.9, 2.8], [11.6, 2.8], [11.6, 4.9], [6.9, 4.9]];
+const LANE_C = [[1.2, 6.15], [12.4, 6.15]];
+const shoppers = [
+  walker(person(0x60a5fa, 0x334155, SKIN[0], 0x3f2a1d, "basket"), LOOP_A, 0.55, true, 0),
+  walker(person(0xf472b6, 0x1e3a8a, SKIN[1], 0x111111, "basket"), LOOP_B, 0.5, true, 0.1),
+  walker(person(0xfbbf24, 0x475569, SKIN[3], 0x8b5a2b), LANE_C, 0.45, false, 0.3),
+  walker(person(0x34d399, 0x3f3f46, SKIN[2], 0x1f1f1f, "basket"), LOOP_A, 0.55, true, 0.5),
+  walker(person(0xc084fc, 0x27272a, SKIN[0], 0xd4a373), LOOP_B, 0.5, true, 0.6),
+];
+const cashier = person(0x0d9488, 0x1f2937, SKIN[1], 0x2b1b10);
+cashier.g.position.set(10.6, 0, 0.45);
+const buyer = person(0xef4444, 0x1e3a8a, SKIN[3], 0x6b4423, "basket");
+buyer.g.position.set(10.6, 0, 1.95); buyer.g.rotation.y = Math.PI;
+const couriers = [
+  walker(person(0x16a34a, 0x1f2937, SKIN[2], 0x111111, "courier"), [[-14, -2.6], [5.6, -2.6], [6.6, -0.55]], 1.1, false, 0),
+  walker(person(0x16a34a, 0x1f2937, SKIN[0], 0x3a2a1a, "courier"), [[24, -1.9], [8.4, -1.9], [7.4, -0.55]], 1.0, false, 0.5),
+];
+const passers = [
+  walker(person(0x93c5fd, 0x52525b, SKIN[1], 0x222222), [[-26, -14.6], [34, -14.6]], 1.2, false, 0.2),
+  walker(person(0xfca5a5, 0x3f3f46, SKIN[0], 0x7c4a2a), [[34, -13.4], [-26, -13.4]], 1.1, false, 0.7),
+];
 
+// ============================================================================
+// 6. БОКОВЫЕ ПАНЕЛИ (ПК / 2D-окно)
+// ============================================================================
+let eco = calcEconomics();
 function refreshUI() {
   eco = calcEconomics();
   const $ = id => document.getElementById(id);
@@ -671,137 +797,107 @@ function refreshUI() {
   $("vOffC").textContent = S.offC;
   $("vOnC").textContent = S.onC;
   $("vCogsBasket").textContent = S.cogsBasket + " ₽";
-  $("vMonth").textContent = `Мес ${S.monthIdx} (${Math.round(eco.pct * 100)}%)`;
+  $("vMonth").textContent = `${S.monthIdx}-й (людей ${Math.round(eco.pct * 100)}%)`;
   $("vOpex").textContent = fmtRub(S.opex);
   $("vShrink").textContent = S.shrinkPct.toFixed(1) + "%";
   $("vRiskBuf").textContent = S.riskBufPct.toFixed(1) + "%";
   $("vWallMode").textContent = S.wallH === 100 ? "Полный зал" : S.wallH + "%";
-  $("lblModeTag").textContent = S.priceMode === "auto" ? "Расходы + " + S.devPct + "%" : `Фикс ${S.capMk}%`;
+  $("lblModeTag").textContent = S.priceMode === "auto" ? "честная" : `обещанная +${S.capMk}%`;
 
-  const mkEl = $("hudMk");
-  mkEl.textContent = pct1(eco.actualMk) + (eco.vatOn ? " (с НДС)" : "");
-  mkEl.className = "v " + (eco.actualMk * 100 <= S.netMk - 5 ? "ok" : "warn");
-  const svEl = $("hudSave");
-  svEl.textContent = eco.saveRub >= 0 ? `−${fmtRub(eco.saveRub)} за чек` : `дороже на ${fmtRub(-eco.saveRub)}`;
-  svEl.className = "v " + (eco.saveRub >= 0 ? "ok" : "bad");
-  const fEl = $("hudFund");
-  fEl.textContent = (eco.netAfterTax >= 0 ? "+" : "") + fmtRub(eco.netAfterTax) + "/мес";
-  fEl.className = "v " + (eco.netAfterTax >= 0 ? "ok" : "bad");
-  const nEl = $("hudNet");
-  if (eco.netAfterTax < 0) {
-    $("hudNetK").textContent = "Дотация собственника";
-    nEl.textContent = fmtRub(-eco.netAfterTax) + "/мес"; nEl.className = "v bad";
-  } else {
-    $("hudNetK").textContent = "Выручка в месяц";
-    nEl.textContent = fmtRub(eco.actualRev); nEl.className = "v";
-  }
+  const ok = eco.saveRub >= 0, perC = DAYS * eco.totC;
+  const set = (id, t, cls) => { const el = $(id); el.textContent = t; el.className = "v " + (cls || ""); };
+  set("hudMk", fmtRub(eco.checkSell), "");
+  set("hudSave", ok ? `дешевле на ${fmtRub(eco.saveRub)}` : `дороже на ${fmtRub(-eco.saveRub)}`, ok ? "ok" : "bad");
+  set("hudFund", (eco.netAfterTax >= 0 ? "+" : "") + fmtRub(eco.netAfterTax) + " в мес.", eco.netAfterTax >= 0 ? "ok" : "bad");
+  set("hudNet", String(eco.totC), eco.totC > POS_LIMIT ? "warn" : "");
 
-  const heroCard = $("heroCard"), heroBig = $("heroSaveBig"), heroSub = $("heroSaveSub");
-  heroCard.classList.toggle("neg", eco.saveRub < 0);
-  if (eco.saveRub >= 0) {
-    heroBig.textContent = `Дешевле сети на ${fmtRub(eco.saveRub)} (−${pct1(eco.savePct)})`;
-    heroBig.style.color = "#6ee7b7";
-    heroSub.innerHTML = `Чек в «Народном»: <b>${fmtRub(eco.checkSell)}</b>, в обычной сети <b>${fmtRub(eco.checkNetSell)}</b>.<br>При 30 покупках в месяц семья экономит <b>≈${fmtRub(eco.saveRub * 30)}</b>, за год <b>≈${fmtRub(eco.saveRub * 365)}</b>.`;
-  } else {
-    heroBig.textContent = `Дороже сети на ${fmtRub(-eco.saveRub)}`;
-    heroBig.style.color = "#fda4af";
-    heroSub.innerHTML = `Чек <b>${fmtRub(eco.checkSell)}</b> против <b>${fmtRub(eco.checkNetSell)}</b> в сети.<br>Помогут: больше покупателей, закуп дешевле (сейчас +${S.gapPct}% к сети) или ниже аренда.`;
-  }
-  const sg = eco.shareGoods * 100, sd = eco.shareDev * 100, se = Math.max(0, 100 - sg - sd);
-  $("rubBar").innerHTML = `<div style="width:${sg}%;background:#38bdf8;"></div><div style="width:${se}%;background:#f59e0b;"></div><div style="width:${Math.max(0.8, sd)}%;background:#10b981;"></div>`;
-  $("rubLegend").innerHTML = `<span>Товар ${sg.toFixed(1)}%</span><span>Расходы и налоги ${se.toFixed(1)}%</span><span>Фонд ${sd.toFixed(1)}%</span>`;
+  $("heroCard").classList.toggle("neg", !ok);
+  $("heroSaveBig").textContent = ok ? `Дешевле сети на ${fmtRub(eco.saveRub)}` : `Дороже сети на ${fmtRub(-eco.saveRub)}`;
+  $("heroSaveBig").style.color = ok ? "#047857" : "#be123c";
+  const need = ok ? null : trafficToBeatChain();
+  $("heroSaveSub").innerHTML = ok
+    ? `Покупка у нас <b>${fmtRub(eco.checkSell)}</b>, в сети <b>${fmtRub(eco.checkNetSell)}</b>. Семья, которая ходит каждый день, сэкономит <b>≈${fmtRub(eco.saveRub * 30)}</b> в месяц.`
+    : `Покупка у нас <b>${fmtRub(eco.checkSell)}</b>, в сети <b>${fmtRub(eco.checkNetSell)}</b>. Главная причина: сеть покупает товар на ${S.gapPct}% дешевле. ${need ? `Стать дешевле можно при <b>${need}</b> покупателях в день.` : "Нужно закупать дешевле."}`;
+  const parts = [[S.cogsBasket, "#3b82f6", "товар"], [eco.fixedTotal / perC, "#f59e0b", "аренда и зарплата"], [eco.varCost / perC, "#a855f7", "порча и банк"], [(eco.usn + eco.vat) / perC, "#ef4444", "налоги"], [Math.max(0, eco.netAfterTax) / perC, "#22c55e", "новые магазины"]];
+  const tot = parts.reduce((s, p) => s + p[0], 0);
+  $("rubBar").innerHTML = parts.map(p => `<div style="width:${Math.max(0.8, p[0] / tot * 100)}%;background:${p[1]}"></div>`).join("");
+  $("rubLegend").innerHTML = parts.map(p => `<span><b style="color:${p[1]}">■</b> ${p[2]} ${fmtRub(p[0])}</span>`).join("");
 
-  const perC = DAYS * eco.totC;
-  const devC = eco.netAfterTax / perC;
-  $("openLedger").innerHTML = `
-    <div class="exp-row"><span>1. Закупка у поставщика + логистика</span><b>${fmtRub(S.cogsBasket)}</b></div>
-    <div class="exp-row"><span>2. Аренда, зарплаты, свет${eco.delivSubsidyMonthly ? ", курьеры" : ""}</span><b>+${fmtRub(eco.fixedTotal / perC)}</b></div>
-    <div class="exp-row"><span>3. Списания ${S.shrinkPct}%, эквайринг, упаковка, буфер</span><b>+${fmtRub(eco.varCost / perC)}</b></div>
-    <div class="exp-row"><span>4. УСН (15% от прибыли, мин. 1%)</span><b>+${fmtRub(eco.usn / perC)}</b></div>
-    <div class="exp-row"><span>5. НДС 5% ${eco.vatOn ? "(оборот выше 20 млн)" : "(не платим)"}</span><b>+${fmtRub(eco.vat / perC)}</b></div>
-    <div class="exp-row"><span>6. Фонд новых магазинов (${S.devPct}%)</span><b style="color:${devC >= 0 ? '#6ee7b7' : '#fda4af'}">${devC >= 0 ? '+' : ''}${fmtRub(devC)}</b></div>
-    <div class="exp-row" style="border-top:1px solid rgba(255,255,255,0.2);padding-top:5px;margin-top:3px;"><b>ИТОГО ЧЕК НА КАССЕ</b><b style="color:#fde047">${fmtRub(eco.checkSell)}</b></div>`;
+  $("openLedger").innerHTML = [
+    ["Поставщику за товар", S.cogsBasket],
+    ["Аренда, зарплата продавцов, свет", eco.fixedTotal / perC],
+    ["Испорченный товар, пакеты, комиссия банка", eco.varCost / perC],
+    ["Налог с прибыли (УСН)", eco.usn / perC],
+    [eco.vatOn ? "НДС 5% (обязателен: оборот больше 20 млн в год)" : "НДС (пока не платим)", eco.vat / perC],
+    ["Откладываем на новые магазины", eco.netAfterTax / perC],
+  ].map(([l, v]) => `<div class="exp-row"><span>${l}</span><b>${v >= 0 ? "" : "−"}${fmtRub(Math.abs(v))}</b></div>`).join("")
+    + `<div class="exp-row" style="border-top:1px solid #cbd5e1;padding-top:5px;margin-top:3px;"><b>Покупатель платит</b><b style="color:#0f766e">${fmtRub(eco.checkSell)}</b></div>`;
 
-  const vatMust = eco.annRev > VAT_LIMIT;
-  const posRisk = eco.totC > POS_LIMIT;
   const risks = [
-    { t: "1. Ловушка первого месяца", tag: eco.m1HonestMk * 100 > S.netMk ? "bad" : "warn", badge: `Мес 1: ${pct1(eco.m1HonestMk)}`,
-      txt: `На старте (≈${eco.m1C} чеков в день) честная наценка взлетает до <b>${pct1(eco.m1HonestMk)}</b>. Чтобы сразу держать ${pct1(eco.tgtMk)}, нужна дотация <b>${fmtRub(eco.rampSubsidy)}</b> за первые 5 месяцев.` },
-    { t: "2. Закупка дороже, чем у сети", tag: S.gapPct >= eco.breakEvenGap * 100 ? "bad" : (S.gapPct >= eco.breakEvenGap * 70 ? "warn" : "ok"), badge: `+${S.gapPct}% к сети`,
-      txt: `Сеть покупает эту корзину примерно за ${fmtRub(eco.chainCogs)}, мы за ${fmtRub(S.cogsBasket)}. Выгода для покупателя пропадает, когда наша закупка дороже на <b>${pct1(Math.max(0, eco.breakEvenGap))}</b>. Выход — закупочный кооператив с другими магазинами.` },
-    { t: "3. НДС на УСН", tag: vatMust && !eco.vatOn ? "bad" : (eco.vatOn ? "warn" : "ok"), badge: vatMust ? "Оборот > 20 млн" : "До порога",
-      txt: `Выручка ${fmtMln(eco.annRev)} в год. ${vatMust && !eco.vatOn ? "<b>НДС обязателен, а ты его отключил</b>: цены в модели занижены." : eco.vatOn ? `НДС 5% уже в цене: <b>+${fmtRub(eco.vat / perC)}</b> в каждом чеке, без вычета входящего.` : "НДС пока не платим."}` },
-    { t: "4. Хрупкость фонда +1%", tag: S.riskBufPct > 0 ? "ok" : "warn", badge: S.riskBufPct > 0 ? "Буфер есть" : "Нет буфера",
-      txt: `Фонд даёт <b>${fmtRub(Math.max(0, eco.netAfterTax))} в месяц</b>. Один сломанный холодильник или +1% списаний его обнулят. ${S.riskBufPct > 0 ? `Заложен буфер ${S.riskBufPct}%.` : "Добавь буфер хотя бы 0,5%."}` },
-    { t: "5. Наценка сети на соцтовары ниже", tag: "warn", badge: "Молоко, хлеб",
-      txt: "На молоко и хлеб сети ставят наценку ниже средней, поэтому на ценниках этих полок разница с сетью меньше, чем в среднем чеке. Коэффициенты по категориям условные, их стоит сверить с реальными ценами." },
-    { t: "6. Касса и доставка", tag: posRisk || S.delivMode === "subsidy" ? "warn" : "ok", badge: posRisk ? "Нужна 2-я касса" : `${eco.totC}/${POS_LIMIT}`,
-      txt: `${posRisk ? `При ${eco.totC} чеках в день одна касса не справится.` : "Одна касса справляется."} ${S.delivMode === "subsidy" ? "Офлайн-покупатели сейчас оплачивают курьеров онлайн-заказов." : "Доставку оплачивает заказчик."}` },
+    ["Первые месяцы", eco.rampSubsidy > 0 ? "warn" : "ok", `В 1-й месяц людей почти вдвое меньше. Чтобы цены были низкими сразу, нужно вложить <b>${fmtRub(eco.rampSubsidy)}</b>.`],
+    ["Сеть закупает дешевле", S.gapPct >= eco.breakEvenGap * 100 ? "bad" : "ok", `Сейчас разница ${S.gapPct}%. Мы дешевле сети, только если она меньше <b>${Math.max(0, eco.breakEvenGap * 100).toFixed(0)}%</b>. Помогает общий закуп с другими магазинами.`],
+    ["Налог НДС", eco.annRev > VAT_LIMIT && !eco.vatOn ? "bad" : "ok", `Продаём на ${fmtK(eco.annRev)} в год. ${eco.annRev > VAT_LIMIT ? (eco.vatOn ? `Это больше 20 млн, поэтому платим НДС: <b>+${fmtRub(eco.vat / perC)}</b> в каждой покупке.` : "<b>НДС обязателен, а он выключен</b> — цена занижена.") : "До 20 млн в год НДС не нужен."}`],
+    ["Поломки", S.riskBufPct > 0 ? "ok" : "warn", `На новые магазины остаётся ${fmtRub(Math.max(0, eco.netAfterTax))} в месяц. Сломанный холодильник может съесть всё.`],
+    ["Касса", eco.totC > POS_LIMIT ? "warn" : "ok", eco.totC > POS_LIMIT ? `${eco.totC} покупок в день — одна касса не успеет, нужна вторая.` : `${eco.totC} покупок в день — одна касса справляется.`],
   ];
-  $("hiddenRisks").innerHTML = risks.map(r => `<div class="risk-card"><div class="risk-head"><span>${r.t}</span><span class="tag ${r.tag}">${r.badge}</span></div><div style="color:#cbd5e1">${r.txt}</div></div>`).join("");
+  $("hiddenRisks").innerHTML = risks.map(([t, tag, txt]) => `<div class="risk-card"><div class="risk-head"><span>${t}</span><span class="tag ${tag}">${tag === "ok" ? "нормально" : tag === "warn" ? "внимание" : "проблема"}</span></div><div>${txt}</div></div>`).join("");
 
   wallGroup.scale.y = S.wallH / 100;
-  peopleGroup.visible = S.people;
-  shelfTagMeshes.forEach(m => { m.visible = S.tags; });
-  redraw3DBoards(eco);
+  [...shoppers.map(w => w.p), ...couriers.map(w => w.p), ...passers.map(w => w.p), cashier, buyer].forEach(p => { p.g.visible = S.people; });
+  tagMeshes.forEach(m => { m.visible = S.tags; });
+  drawBoards(eco);
   if (S.selectedObjId) updateInspector(S.selectedObjId);
 }
 
 function updateInspector(id) {
   const spec = SAMPLE_SKUS.find(s => s.id === id);
   if (!spec) return;
-  document.getElementById("inspTitle").textContent = `${spec.title} · ${spec.sku}`;
+  document.getElementById("inspTitle").textContent = spec.inCost > 0 ? spec.sku : spec.title;
   document.getElementById("inspSub").textContent = spec.desc;
   const g = document.getElementById("inspGrid");
   if (spec.inCost > 0) {
     const p = skuPrices(spec, eco);
-    g.innerHTML = `
-      <div class="insp-cell">Закуп + доставка<b>${spec.inCost.toFixed(2)} ₽</b></div>
-      <div class="insp-cell">Расходы и налоги<b>+${p.expPart.toFixed(2)} ₽</b></div>
-      <div class="insp-cell">Фонд ${S.devPct}%<b>+${p.devPart.toFixed(2)} ₽</b></div>
-      <div class="insp-cell">Цена / сеть<b style="color:${p.diff >= 0 ? '#6ee7b7' : '#fda4af'}">${p.sellP.toFixed(2)} ₽ / ${p.netP.toFixed(0)} ₽</b></div>`;
+    g.innerHTML = `<div class="insp-cell">Цена у нас<b>${p.sellP.toFixed(2)} ₽</b></div>
+      <div class="insp-cell">В сети<b style="color:${p.diff >= 0 ? '#047857' : '#be123c'}">≈ ${p.netP.toFixed(0)} ₽</b></div>
+      <div class="insp-cell">Поставщику<b>${spec.inCost.toFixed(2)} ₽</b></div>
+      <div class="insp-cell">Магазину + новые<b>${(p.expPart + p.devPart).toFixed(2)} ₽</b></div>`;
   } else {
-    g.innerHTML = `
-      <div class="insp-cell">Поток сейчас<b>${eco.totC} чеков/день</b></div>
-      <div class="insp-cell">Офлайн + онлайн<b>${eco.offC} + ${eco.onC}</b></div>
-      <div class="insp-cell">Курьер за заказ<b>${COURIER_COST} ₽</b></div>
-      <div class="insp-cell">Касса<b>${eco.totC > POS_LIMIT ? "Перегрузка!" : "В норме"}</b></div>`;
+    g.innerHTML = `<div class="insp-cell">Покупок в день<b>${eco.totC}</b></div><div class="insp-cell">Из них онлайн<b>${eco.onC}</b></div>`;
   }
-  if (renderer.xr.isPresenting && vrHud.mesh.visible) drawVRCard(id, eco);
+  if (renderer.xr.isPresenting && vrCard.mesh.visible) drawVRCard(id, eco);
 }
 
 // ============================================================================
-// 5. УПРАВЛЕНИЕ НА ПК / ТЕЛЕФОНЕ / В 2D-ОКНЕ QUEST
+// 7. УПРАВЛЕНИЕ: ПК, ТЕЛЕФОН, 2D-ОКНО
 // ============================================================================
-let yaw = Math.PI, pitch = -0.05;
-const keys = {};
-const padState = { f: 0, b: 0, tl: 0, tr: 0 };
+let yaw = Math.PI, pitch = 0;
+const keys = {}, padState = { f: 0, b: 0, tl: 0, tr: 0 };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const START = [6.9, -11];
 
+function applyCutaway() {
+  const cut = S.camMode === "iso" || S.camMode === "plan" || W.scale.x < 0.6;
+  if (upperFloors) upperFloors.visible = !cut;
+  ceilingGroup.visible = !cut;
+}
 function setCamMode(mode) {
   S.camMode = mode;
   document.querySelectorAll("#camBar .btn").forEach(b => b.classList.toggle("active", b.dataset.cam === mode));
   cameraRig.rotation.set(0, 0, 0);
   document.getElementById("movePad").style.display = (mode === "walk" || mode === "wall") ? "grid" : "none";
-  if (mode === "walk") {
+  if (mode === "walk" || mode === "wall") {
     orbit.enabled = false;
-    cameraRig.position.set(2.8, 0, 0.9);
+    if (mode === "walk") { cameraRig.position.set(START[0], 0, START[1]); yaw = Math.PI; pitch = 0.02; }
+    else { cameraRig.position.set(6.5, 0, -0.4); yaw = Math.PI; pitch = 0.24; }
     camera.position.set(0, 1.65, 0);
-    yaw = Math.PI; pitch = -0.04;
-  } else if (mode === "wall") {
-    orbit.enabled = false;
-    cameraRig.position.set(3.0, 0, 2.0);
-    camera.position.set(0, 1.7, 0);
-    yaw = Math.PI / 2; pitch = 0.08;
   } else {
     cameraRig.position.set(0, 0, 0);
-    if (mode === "iso") { camera.position.set(-4.5, 10.5, -5.5); orbit.target.set(5, 0.7, 4); }
-    else { camera.position.set(5, 13.8, 3.99); orbit.target.set(5, 0, 4); }
-    orbit.enabled = true;
-    orbit.update();
+    if (mode === "iso") { camera.position.set(7, 13, -13); orbit.target.set(7, 1, 4); }
+    else { camera.position.set(7, 24, 5.01); orbit.target.set(7, 0, 5); }
+    orbit.enabled = true; orbit.update();
   }
+  applyCutaway();
 }
-
 window.addEventListener("keydown", e => { keys[e.code] = true; });
 window.addEventListener("keyup", e => { keys[e.code] = false; });
 
@@ -809,50 +905,36 @@ const dom = renderer.domElement;
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
 let drag = null;
-
-dom.addEventListener("pointerdown", e => {
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
-  try { dom.setPointerCapture(e.pointerId); } catch (_) {}
-});
+dom.addEventListener("pointerdown", e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY }; try { dom.setPointerCapture(e.pointerId); } catch (_) {} });
 dom.addEventListener("pointermove", e => {
   if (!drag || drag.id !== e.pointerId || orbit.enabled || renderer.xr.isPresenting) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  yaw -= (e.clientX - drag.x) * 0.0045;
+  pitch = Math.max(-1.1, Math.min(1.1, pitch - (e.clientY - drag.y) * 0.0045));
   drag.x = e.clientX; drag.y = e.clientY;
-  yaw -= dx * 0.0045;
-  pitch = Math.max(-1.1, Math.min(1.1, pitch - dy * 0.0045));
 });
 dom.addEventListener("pointerup", e => {
   if (!drag || drag.id !== e.pointerId) return;
   const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy);
   drag = null;
   if (moved < 8) {
-    const rect = dom.getBoundingClientRect();
-    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    const r = dom.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     raycaster.setFromCamera(ndc, camera);
     handlePick(raycaster.intersectObjects(pickTargets(), false), null);
   }
 });
 dom.addEventListener("pointercancel", () => { drag = null; });
-
 document.querySelectorAll("#movePad button").forEach(b => {
-  const k = b.dataset.mv;
-  const on = e => { e.preventDefault(); padState[k] = 1; };
-  const off = () => { padState[k] = 0; };
-  b.addEventListener("pointerdown", on);
-  b.addEventListener("pointerup", off);
-  b.addEventListener("pointerleave", off);
-  b.addEventListener("pointercancel", off);
+  const k = b.dataset.mv, off = () => { padState[k] = 0; };
+  b.addEventListener("pointerdown", e => { e.preventDefault(); padState[k] = 1; });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, off));
 });
 
-function pickTargets() {
-  const t = [...interactables, ...wallMeshes, ...teleportFloors];
-  return t.filter(o => o.visible !== false);
-}
+const pickList = () => [...interactables, ...wallMeshes, ...floorMeshes];
+function pickTargets() { return pickList().filter(o => o.visible !== false && (!o.parent || o.parent.visible !== false)); }
 
-// Общая обработка попадания луча (мышь или контроллер)
 function handlePick(hits, ctrl) {
-  const hit = hits.find(h => h.object.visible);
+  const hit = hits[0];
   if (!hit) return;
   const o = hit.object;
   if (o.userData.panel && hit.uv) { pressPanel(hit.uv); return; }
@@ -862,96 +944,110 @@ function handlePick(hits, ctrl) {
     if (renderer.xr.isPresenting && drawVRCard(S.selectedObjId, eco)) placeVRCard(hit.point);
     return;
   }
-  if (o.userData.floor && ctrl) teleportTo(hit.point);
+  if (o.userData.floor && ctrl) {
+    if (W.scale.x < 0.95) enterAt(W.worldToLocal(hit.point.clone()));
+    else teleportTo(hit.point);
+  }
 }
 
 // ============================================================================
-// 6. WEBXR: КОНТРОЛЛЕРЫ, ТЕЛЕПОРТ, ПОВОРОТ, СТЕНЫ
+// 8. VR: ходьба, телепорт, поворот, «макет» (уменьшить/увеличить мир)
 // ============================================================================
 const headPos = new THREE.Vector3();
-function getHead() { camera.getWorldPosition(headPos); return headPos; }
-
+const getHead = () => camera.getWorldPosition(headPos);
+function canStand(x, z) {
+  const s = W.scale.x;
+  if (s < 0.95) return true;
+  return canStandLocal((x - W.position.x) / s, (z - W.position.z) / s);
+}
 function moveHeadBy(dx, dz) {
   const h = getHead().clone();
   let nx = h.x, nz = h.z;
   if (canStand(h.x + dx, h.z)) nx = h.x + dx;
   if (canStand(nx, h.z + dz)) nz = h.z + dz;
-  cameraRig.position.x += nx - h.x;
-  cameraRig.position.z += nz - h.z;
+  cameraRig.position.x += nx - h.x; cameraRig.position.z += nz - h.z;
 }
 function teleportTo(p) {
   if (!canStand(p.x, p.z)) return;
   const h = getHead();
-  cameraRig.position.x += p.x - h.x;
-  cameraRig.position.z += p.z - h.z;
+  cameraRig.position.x += p.x - h.x; cameraRig.position.z += p.z - h.z;
 }
-function turnAroundHead(angle) {
+function turnAroundHead(a) {
   const h = getHead().clone();
-  cameraRig.position.sub(h).applyAxisAngle(Y_AXIS, angle).add(h);
-  cameraRig.rotation.y += angle;
+  cameraRig.position.sub(h).applyAxisAngle(Y_AXIS, a).add(h);
+  cameraRig.rotation.y += a;
+}
+function pointAhead(dist) {
+  const h = getHead().clone(), f = new THREE.Vector3();
+  camera.getWorldDirection(f); f.y = 0; f.normalize();
+  return h.addScaledVector(f, dist).setY(0);
+}
+function resetWorld() {
+  W.scale.setScalar(1); W.position.set(0, 0, 0); applyCutaway();
+  cameraRig.rotation.set(0, Math.PI, 0);
+  const h = getHead();
+  cameraRig.position.x += START[0] - h.x; cameraRig.position.z += START[1] - h.z;
+  vrCard.mesh.visible = false;
+}
+function setWorldScale(ns, pivot) {
+  const os = W.scale.x;
+  const lx = (pivot.x - W.position.x) / os, lz = (pivot.z - W.position.z) / os;
+  W.scale.setScalar(ns);
+  W.position.set(pivot.x - lx * ns, (1 - ns) * 0.85, pivot.z - lz * ns);
+  if (ns >= 0.999) W.position.y = 0;
+  applyCutaway();
+}
+// из макета — «запрыгнуть» в магазин в выбранную точку
+function enterAt(local) {
+  if (!canStandLocal(local.x, local.z)) return;
+  W.scale.setScalar(1); W.position.set(0, 0, 0); applyCutaway();
+  const h = getHead();
+  cameraRig.position.x += local.x - h.x; cameraRig.position.z += local.z - h.z;
 }
 
 const controllers = [];
-const ctrlBodyGeo = new THREE.BoxGeometry(0.04, 0.03, 0.12);
 const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
 for (let i = 0; i < 2; i++) {
   const ctrl = renderer.xr.getController(i);
-  const ray = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0x2dd4bf }));
-  ray.scale.z = 5;
-  ctrl.add(ray);
-  const body = new THREE.Mesh(ctrlBodyGeo, stdMat(0x94a3b8));
-  body.position.z = 0.04;
-  ctrl.add(body);
-  ctrl.userData = { ray, handedness: "", snapReady: true };
-  ctrl.addEventListener("connected", e => { ctrl.userData.handedness = e.data.handedness; ctrl.userData.gamepad = e.data.gamepad; ctrl.visible = true; });
-  ctrl.addEventListener("disconnected", () => { ctrl.visible = false; });
+  const ray = new THREE.Line(rayGeo, new THREE.LineBasicMaterial({ color: 0x0d9488 }));
+  ray.scale.z = 5; ctrl.add(ray);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.12), mat(0x64748b)); body.position.z = 0.04; ctrl.add(body);
+  ctrl.userData = { ray, handedness: "", snapReady: true, btnPrev: false };
+  ctrl.addEventListener("connected", e => { ctrl.userData.handedness = e.data.handedness; });
   ctrl.addEventListener("selectstart", () => {
     if (!renderer.xr.isPresenting) return;
     setRayFrom(ctrl);
     handlePick(raycaster.intersectObjects(pickTargets(), false), ctrl);
   });
-  ctrl.addEventListener("squeezestart", () => { vrHud.mesh.visible = false; });
-  cameraRig.add(ctrl);
-  controllers.push(ctrl);
+  ctrl.addEventListener("squeezestart", () => { vrCard.mesh.visible = false; });
+  cameraRig.add(ctrl); controllers.push(ctrl);
 }
-
-const teleRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.25, 24), new THREE.MeshBasicMaterial({ color: 0x2dd4bf, side: THREE.DoubleSide }));
-teleRing.rotation.x = -Math.PI / 2;
-teleRing.visible = false;
-scene.add(teleRing);
-
+const teleRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.25, 24), new THREE.MeshBasicMaterial({ color: 0x0d9488, side: THREE.DoubleSide }));
+teleRing.rotation.x = -Math.PI / 2; teleRing.visible = false; scene.add(teleRing);
 const tempMat = new THREE.Matrix4();
 function setRayFrom(ctrl) {
   tempMat.identity().extractRotation(ctrl.matrixWorld);
   raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
   raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMat);
 }
-
 function placeVRCard(point) {
   const h = getHead();
   const dir = new THREE.Vector3(h.x - point.x, 0, h.z - point.z);
-  const dist = dir.length();
-  dir.normalize();
-  // Ставим карточку между полкой и человеком, на уровне глаз
+  const dist = dir.length(); dir.normalize();
   const d = Math.min(Math.max(dist - 0.9, 0.3), dist * 0.6);
-  vrHud.mesh.position.set(point.x + dir.x * d, h.y - 0.1, point.z + dir.z * d);
-  vrHud.mesh.lookAt(h.x, h.y - 0.1, h.z);
-  vrHud.mesh.visible = true;
+  vrCard.mesh.position.set(point.x + dir.x * d, h.y - 0.1, point.z + dir.z * d);
+  vrCard.mesh.lookAt(h.x, h.y - 0.1, h.z);
+  vrCard.mesh.visible = true;
 }
 
-const btnVR = document.getElementById("btnEnterVR");
-const btnBig = document.getElementById("btnBigVR");
-let currentSession = null;
-let xrOK = false;
-
-async function checkXR() {
-  try { xrOK = !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); } catch (_) { xrOK = false; }
+const btnVR = document.getElementById("btnEnterVR"), btnBig = document.getElementById("btnBigVR");
+let currentSession = null, xrOK = false;
+(async () => {
+  try { xrOK = !!(navigator.xr && await navigator.xr.isSessionSupported("immersive-vr")); } catch (_) {}
   btnVR.textContent = xrOK ? "Войти в VR" : "VR: нужен Quest";
   btnVR.classList.toggle("disabled", !xrOK);
   btnBig.classList.toggle("show", xrOK);
-}
-checkXR();
-
+})();
 async function toggleVR() {
   if (currentSession) { currentSession.end(); return; }
   if (!xrOK) { document.getElementById("questModal").classList.add("open"); return; }
@@ -960,161 +1056,142 @@ async function toggleVR() {
     currentSession = session;
     session.addEventListener("end", onSessionEnd);
     orbit.enabled = false;
-    dirLight.castShadow = false;          // Quest: без теней, держим 72 к/с
-    cameraRig.position.set(2.8, 0, 0.7);
-    cameraRig.rotation.set(0, Math.PI, 0); // лицом в зал (+Z)
-    camera.position.set(0, 0, 0);
-    camera.rotation.set(0, 0, 0);
+    S.camMode = "walk";
+    sun.castShadow = false;
+    W.scale.setScalar(1); W.position.set(0, 0, 0); applyCutaway();
+    cameraRig.position.set(START[0], 0, START[1]);
+    cameraRig.rotation.set(0, Math.PI, 0);
+    camera.position.set(0, 0, 0); camera.rotation.set(0, 0, 0);
     await renderer.xr.setSession(session);
     try { renderer.xr.setFoveation(1); } catch (_) {}
-    btnVR.textContent = "Выйти из VR";
-    btnBig.classList.remove("show");
+    btnVR.textContent = "Выйти из VR"; btnBig.classList.remove("show");
   } catch (err) {
     currentSession = null;
-    alertBox("Не удалось войти в VR: " + (err && err.message ? err.message : err));
+    document.getElementById("inspSub").textContent = "Не удалось войти в VR: " + (err && err.message ? err.message : err);
   }
 }
 function onSessionEnd() {
   currentSession = null;
-  vrHud.mesh.visible = false;
-  teleRing.visible = false;
-  dirLight.castShadow = true;
-  btnVR.textContent = "Войти в VR";
-  btnBig.classList.toggle("show", xrOK);
-  setCamMode(S.camMode); // сброс вида и направления ходьбы после VR
-  onResize();
-}
-function alertBox(msg) {
-  document.getElementById("inspTitle").textContent = "Сообщение";
-  document.getElementById("inspSub").textContent = msg;
+  vrCard.mesh.visible = false; teleRing.visible = false; sun.castShadow = true;
+  W.scale.setScalar(1); W.position.set(0, 0, 0);
+  btnVR.textContent = "Войти в VR"; btnBig.classList.toggle("show", xrOK);
+  setCamMode("walk"); onResize();
 }
 btnVR.addEventListener("click", toggleVR);
 btnBig.addEventListener("click", toggleVR);
 
 // ============================================================================
-// 7. ЦИКЛ АНИМАЦИИ
+// 9. ЦИКЛ
 // ============================================================================
 const clock = new THREE.Clock();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
-
-function previewController() {
-  return controllers.find(c => c.userData.handedness === "right" && c.visible) || controllers.find(c => c.visible);
-}
-
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
-
   if (renderer.xr.isPresenting) {
     const session = renderer.xr.getSession();
-    if (session) {
-      for (const src of session.inputSources) {
-        const gp = src.gamepad;
-        if (!gp || !gp.axes || gp.axes.length < 4) continue;
-        const ax = gp.axes[2], ay = gp.axes[3];
-        if (src.handedness === "left") {
-          const sx = Math.abs(ax) > 0.15 ? ax : 0, sy = Math.abs(ay) > 0.15 ? ay : 0;
-          if (sx || sy) {
-            camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
-            right.crossVectors(fwd, Y_AXIS).normalize();
-            const sp = 1.8 * dt;
-            moveHeadBy((-sy * fwd.x + sx * right.x) * sp, (-sy * fwd.z + sx * right.z) * sp);
-          }
-        } else if (src.handedness === "right") {
-          const ctrl = controllers.find(c => c.userData.handedness === "right");
-          const st = ctrl ? ctrl.userData : (window.__snap = window.__snap || { snapReady: true });
-          if (Math.abs(ax) > 0.7 && st.snapReady) { turnAroundHead(ax > 0 ? -Math.PI / 6 : Math.PI / 6); st.snapReady = false; }
-          if (Math.abs(ax) < 0.3) st.snapReady = true;
+    for (const src of (session ? session.inputSources : [])) {
+      const gp = src.gamepad;
+      if (!gp || !gp.axes || gp.axes.length < 4) continue;
+      const ax = gp.axes[2], ay = gp.axes[3];
+      const ctrl = controllers.find(c => c.userData.handedness === src.handedness) || { userData: {} };
+      const st = ctrl.userData;
+      // A / X — макет ↔ полный размер
+      const pressed = !!(gp.buttons[4] && gp.buttons[4].pressed);
+      if (pressed && !st.btnPrev) setWorldScale(W.scale.x > 0.5 ? 0.06 : 1, pointAhead(W.scale.x > 0.5 ? 0.9 : 0.3));
+      st.btnPrev = pressed;
+      // B / Y — вернуть магазин в полный размер и встать на улице лицом к входу
+      const back = !!(gp.buttons[5] && gp.buttons[5].pressed);
+      if (back && !st.backPrev) resetWorld();
+      st.backPrev = back;
+      // Боковая кнопка (grip) зажата — тянем магазин рукой
+      const grip = !!(gp.buttons[1] && gp.buttons[1].pressed);
+      if (grip && ctrl.getWorldPosition) {
+        const cp = ctrl.getWorldPosition(new THREE.Vector3());
+        if (st.gripPrev) {
+          W.position.x += cp.x - st.gripPrev.x; W.position.z += cp.z - st.gripPrev.z;
+          if (W.scale.x < 0.95) W.position.y += cp.y - st.gripPrev.y;
+        }
+        st.gripPrev = cp;
+      } else st.gripPrev = null;
+      if (src.handedness === "left") {
+        const sx = Math.abs(ax) > 0.15 ? ax : 0, sy = Math.abs(ay) > 0.15 ? ay : 0;
+        if (sx || sy) {
+          camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+          right.crossVectors(fwd, Y_AXIS).normalize();
+          const sp = 1.8 * dt;
+          moveHeadBy((-sy * fwd.x + sx * right.x) * sp, (-sy * fwd.z + sx * right.z) * sp);
+        }
+      } else if (src.handedness === "right") {
+        if (Math.abs(ax) > 0.7 && Math.abs(ax) > Math.abs(ay) && st.snapReady !== false) { turnAroundHead(ax > 0 ? -Math.PI / 6 : Math.PI / 6); st.snapReady = false; }
+        if (Math.abs(ax) < 0.3) st.snapReady = true;
+        if (Math.abs(ay) > 0.5 && Math.abs(ay) > Math.abs(ax)) {
+          const ns = THREE.MathUtils.clamp(W.scale.x * Math.exp(-ay * dt * 1.6), 0.04, 1);
+          setWorldScale(ns, pointAhead(0.9));
         }
       }
     }
-    // Луч: укорачиваем до точки попадания, показываем кольцо телепорта
     teleRing.visible = false;
     const targets = pickTargets();
+    const prev = controllers.find(c => c.userData.handedness === "right") || controllers[0];
     for (const ctrl of controllers) {
-      if (!ctrl.visible) continue;
       setRayFrom(ctrl);
       const hit = raycaster.intersectObjects(targets, false)[0];
       ctrl.userData.ray.scale.z = hit ? Math.max(0.05, hit.distance) : 5;
-      if (ctrl === previewController() && hit && hit.object.userData.floor && canStand(hit.point.x, hit.point.z)) {
-        teleRing.visible = true;
-        teleRing.position.set(hit.point.x, 0.02, hit.point.z);
+      if (ctrl === prev && hit && hit.object.userData.floor) {
+        const ok = W.scale.x < 0.95 ? canStandLocal(...(p => [p.x, p.z])(W.worldToLocal(hit.point.clone()))) : canStand(hit.point.x, hit.point.z);
+        if (ok) { teleRing.visible = true; teleRing.position.set(hit.point.x, hit.point.y + 0.01, hit.point.z); teleRing.scale.setScalar(W.scale.x < 0.95 ? 0.25 : 1); }
       }
     }
   } else if (!orbit.enabled) {
     yaw += (padState.tl - padState.tr) * 1.6 * dt;
     camera.rotation.order = "YXZ";
     camera.rotation.set(pitch, yaw, 0);
-    const speed = 2.6 * dt;
-    fwd.set(0, 0, -1).applyAxisAngle(Y_AXIS, yaw);
-    right.set(1, 0, 0).applyAxisAngle(Y_AXIS, yaw);
-    let mx = 0, mz = 0;
+    const sp = 2.8 * dt;
+    fwd.set(0, 0, -1).applyAxisAngle(Y_AXIS, yaw); right.set(1, 0, 0).applyAxisAngle(Y_AXIS, yaw);
     const f = (keys.KeyW || keys.ArrowUp || padState.f ? 1 : 0) - (keys.KeyS || keys.ArrowDown || padState.b ? 1 : 0);
     const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    mx = (fwd.x * f + right.x * r) * speed;
-    mz = (fwd.z * f + right.z * r) * speed;
+    const mx = (fwd.x * f + right.x * r) * sp, mz = (fwd.z * f + right.z * r) * sp;
     if (mx || mz) {
       const p = cameraRig.position;
-      if (canStand(p.x + mx, p.z)) p.x += mx;
-      if (canStand(p.x, p.z + mz)) p.z += mz;
+      if (canStandLocal(p.x + mx, p.z)) p.x += mx;
+      if (canStandLocal(p.x, p.z + mz)) p.z += mz;
     }
-  } else {
-    orbit.update();
-  }
+  } else orbit.update();
 
   if (S.people) {
-    const activeShoppers = Math.max(2, Math.min(10, Math.round((eco.offC / 250) * 10)));
-    const activeCouriers = eco.onC > 0 ? Math.max(1, Math.min(2, Math.round((eco.onC / 50) * 2))) : 0;
-    agents.forEach((ag, i) => {
-      ag.t = (ag.t + dt * ag.speed) % 1;
-      if (!ag.isCourier && i >= activeShoppers) { ag.g.visible = false; return; }
-      if (ag.isCourier && (i - 10) >= activeCouriers) { ag.g.visible = false; return; }
-      ag.g.visible = true;
-      const pts = ag.isCourier
-        ? [[1.0, 7.0], [0.9, 5.4], [1.5, 4.95], [1.6, 2.7], [2.7, 0.5], [1.6, 2.7], [1.5, 4.95], [0.9, 5.4], [1.0, 7.0]]
-        : (ag.lane === 0
-            ? [[2.8, 0.4], [2.6, 1.6], [1.7, 2.3], [1.65, 4.95], [4.95, 4.95], [4.95, 2.45], [4.95, 4.95], [1.65, 4.95], [1.7, 2.3], [2.6, 1.6], [2.8, 0.4]]
-            : [[2.8, 0.4], [2.4, 1.6], [1.65, 2.3], [1.65, 3.74], [4.8, 3.74], [4.95, 4.9], [4.8, 3.74], [1.65, 3.74], [1.65, 2.3], [2.4, 1.6], [2.8, 0.4]]);
-      const seg = ag.t * (pts.length - 1);
-      const idx = Math.floor(seg), fr = seg - idx;
-      const p0 = pts[idx], p1 = pts[Math.min(idx + 1, pts.length - 1)];
-      ag.g.position.set(p0[0] + (p1[0] - p0[0]) * fr, 0, p0[1] + (p1[1] - p0[1]) * fr);
-    });
+    const nShop = Math.max(1, Math.min(5, Math.round(eco.offC / 90)));
+    shoppers.forEach((w, i) => { w.p.g.visible = i < nShop; if (i < nShop) stepWalker(w, dt); });
+    const nCour = eco.onC > 0 ? Math.min(2, Math.max(1, Math.round(eco.onC / 50))) : 0;
+    couriers.forEach((w, i) => { w.p.g.visible = i < nCour; if (i < nCour) stepWalker(w, dt); });
+    passers.forEach(w => stepWalker(w, dt));
+    animateWalk(cashier, false, dt); animateWalk(buyer, false, dt);
   }
-
+  cars.forEach(c => {
+    c.x += c.v * dt;
+    if (c.x > 45) c.x = -35; if (c.x < -35) c.x = 45;
+    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.v > 0 ? 0 : Math.PI;
+  });
   renderer.render(scene, camera);
 });
-
 function onResize() {
   if (renderer.xr.isPresenting) return;
   const w = Math.max(1, mount.clientWidth), h = Math.max(1, mount.clientHeight);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix(); renderer.setSize(w, h);
 }
 window.addEventListener("resize", onResize);
 new ResizeObserver(onResize).observe(mount);
+onResize();
 
 // ============================================================================
-// 8. ПРИВЯЗКА ЭЛЕМЕНТОВ УПРАВЛЕНИЯ
+// 10. ПРИВЯЗКА ЭЛЕМЕНТОВ
 // ============================================================================
-const bind = (id, key, isFloat = true) => {
-  document.getElementById(id).addEventListener("input", e => {
-    S[key] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
-    refreshUI();
-  });
-};
-bind("inCapMk", "capMk");
-bind("inDevPct", "devPct");
-bind("inNetMk", "netMk", false);
-bind("inGap", "gapPct", false);
-bind("inOffC", "offC", false);
-bind("inOnC", "onC", false);
-bind("inCogsBasket", "cogsBasket", false);
-bind("inMonth", "monthIdx", false);
-bind("inOpex", "opex", false);
-bind("inShrink", "shrinkPct");
-bind("inRiskBuf", "riskBufPct");
-bind("inWallH", "wallH", false);
+const bind = (id, key, isFloat = true) => document.getElementById(id).addEventListener("input", e => {
+  S[key] = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10); refreshUI();
+});
+bind("inCapMk", "capMk"); bind("inDevPct", "devPct"); bind("inNetMk", "netMk", false); bind("inGap", "gapPct", false);
+bind("inOffC", "offC", false); bind("inOnC", "onC", false); bind("inCogsBasket", "cogsBasket", false);
+bind("inMonth", "monthIdx", false); bind("inOpex", "opex", false); bind("inShrink", "shrinkPct");
+bind("inRiskBuf", "riskBufPct"); bind("inWallH", "wallH", false);
 document.getElementById("chkPeople").addEventListener("change", e => { S.people = e.target.checked; refreshUI(); });
 document.getElementById("chkTags").addEventListener("change", e => { S.tags = e.target.checked; refreshUI(); });
 document.querySelectorAll("#priceModeGroup .seg-b").forEach(b => b.addEventListener("click", () => setSeg("priceMode", b.dataset.pm)));
@@ -1127,6 +1204,4 @@ document.getElementById("btnCloseModal").addEventListener("click", () => documen
 S.selectedObjId = "dairy";
 refreshUI();
 setCamMode("walk");
-
-// Для автотестов
-window.__magazin = { S, calcEconomics, refreshUI, canStand, pressPanel, setCamMode, cameraRig };
+window.__magazin = { S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };
