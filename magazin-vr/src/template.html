@@ -103,6 +103,11 @@
 
 
 .target-cost{background:#edf4e9;padding:12px;border-radius:8px;font-size:12px;line-height:1.55;margin:12px 0}.target-cost p{margin-top:8px}
+/* The store itself is the product picker; only purchased items appear in a list. */
+html,body{height:100%;overflow:hidden}.layout{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);height:100dvh}.topbar{grid-column:1;flex-wrap:wrap;padding:9px 14px;gap:8px}.stage{grid-column:1;grid-row:2;min-height:0}.side{display:none}.layout.show-economy{grid-template-columns:285px minmax(0,1fr)}.layout.show-economy .side:not(.right){display:flex;grid-column:1;grid-row:2}.layout.show-economy .stage{grid-column:2}.layout.show-economy .topbar{grid-column:1/-1}.hud-top{top:12px;right:auto}.hud-top .chip:nth-child(n+3){display:none}.hud-bottom .insp{display:none}.controls-hint{max-width:560px}.find-product{display:flex;gap:6px;max-width:410px;flex:1;min-width:220px}.find-product input{min-width:100px;flex:1;border:1px solid #bacfc0;padding:9px 11px;border-radius:8px;background:#f4f8ef;font:inherit}.brand small{max-width:430px}.cam-bar{gap:5px}.cam-bar button{padding:7px 8px}#shopping{inset:40px max(16px,calc((100vw - 980px)/2));max-height:calc(100dvh - 80px)}#shopping .shop-head h2{font-size:24px}#basketItems{flex:1;min-height:0;overflow:auto;padding:16px 24px}.basket-row{display:flex;align-items:center;gap:15px;padding:14px 0;border-bottom:1px solid #dae2d6}.basket-row>button{flex:1;background:none;border:0;text-align:left;color:#1a3e30;line-height:1.4}.basket-row small{display:block;color:#6b7b70;font-size:11px;margin-top:5px}.basket-row>span{min-width:125px}.single-evidence{font-size:10px;line-height:1.4;color:#6c765f;background:#f5f4e7;padding:8px 12px}.single-evidence details{margin-top:5px}.single-evidence a{color:#255c44}.single-evidence summary{cursor:pointer}.single-evidence p{margin:5px 0}#productPopover{position:fixed;z-index:90;width:380px;max-height:calc(100dvh - 110px);overflow:visible;background:#fffdf5;border:2px solid #256346;border-radius:14px;box-shadow:0 12px 40px #10271a50;color:#193e2f;font-size:12px;pointer-events:auto}#productPopover[hidden]{display:none}#productPopover:after{content:'';position:absolute;left:var(--pointer-x,50%);bottom:-12px;border-left:10px solid transparent;border-right:10px solid transparent;border-top:12px solid #256346;transform:translateX(-50%)}#productPopover header{display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:11px 11px 0 0;background:#20523c;color:#fff;padding:7px 12px;font-size:9px;letter-spacing:.7px}#productPopover header button{border:0;background:#ffffff20;border-radius:50%;width:26px;height:26px;color:white;cursor:pointer}#productPopover h3{font-size:15px;line-height:1.25;padding:10px 12px 6px}.product-price-pair{display:flex;gap:20px;padding:4px 12px 9px}.product-price-pair small{display:block;font-size:9px;color:#69816a}.product-price-pair b{font-size:23px}.product-price-pair>div:nth-child(2) b{font-size:18px;color:#6c736b}.price-chain{padding:0 12px}.price-chain>div{display:flex;align-items:center;gap:7px;padding:5px 0;border-bottom:1px solid #edf0e3}.price-chain i{font-style:normal;width:17px;font-size:10px;color:#779271}.price-chain span{flex:1}.price-chain b{white-space:nowrap}.price-chain .subtotal{background:#edf4e5;margin:0 -4px;padding:6px 4px;font-weight:bold}.single-saving{padding:8px 12px;font-weight:bold;color:#27673f}.single-actions{display:flex;align-items:center;justify-content:space-between;padding:0 12px 10px;gap:8px}.single-actions button{background:#1e6440;border:0;border-radius:7px;color:#fff;padding:9px 13px;font:inherit;font-weight:bold;cursor:pointer}.single-actions button:first-child{background:#e5eddd;color:#234c31}.single-actions span{font-size:11px}.single-evidence{border-radius:0 0 12px 12px;max-height:125px;overflow:auto}.single-evidence:has(details[open]){max-height:180px}.single-evidence input{width:90px}#productPopover details button{font-size:11px}.pad{right:12px;top:auto;bottom:18px;transform:none}.controls-hint{font-size:11px}.hud-top .chip{min-width:140px}
+@media(max-width:850px){.brand small{display:none}.brand h1{font-size:12px}.topbar{padding:7px 10px}.find-product{max-width:none;flex-basis:100%}.cam-bar .btn[data-cam=wall],.cam-bar .btn[data-cam=plan]{display:none}.controls-hint{display:none}.layout{grid-template-rows:auto minmax(0,1fr)}.stage{grid-row:2}.hud-top{top:8px;left:8px}.hud-top .chip{min-width:100px;padding:5px 8px}.hud-top .chip .v{font-size:12px}#shopping{inset:12px;max-height:calc(100dvh - 24px)}.basket-row{flex-wrap:wrap}.basket-row>button{flex-basis:100%}#cartSummary{padding:12px;gap:12px}#cartSummary strong{font-size:20px}.layout.show-economy{grid-template-columns:1fr}.layout.show-economy .side:not(.right){position:fixed;z-index:80;left:0;top:125px;bottom:0;width:285px}.layout.show-economy .stage{grid-column:1}}
+@media(max-width:440px){#productPopover{font-size:11px;max-height:calc(100dvh - 150px)}#productPopover h3{font-size:13px;padding:6px 10px}.price-chain>div{padding:4px 0}.product-price-pair b{font-size:20px}.single-evidence{max-height:70px}.single-evidence:has(details[open]){max-height:120px}.single-actions{padding-bottom:7px}.brand{max-width:70%}.cam-bar{width:100%}#btnQuestHelp{display:none}}
+
 </style>
 </head>
 <body>
@@ -112,7 +117,7 @@
       <div class="badge-vr">VR · QUEST</div>
       <div style="min-width:0">
         <h1>НАРОДНЫЙ МАГАЗИН 140 м² — цена без секретов</h1>
-        <small>Погуляй по магазину и посмотри, куда уходит каждый рубль</small>
+        <small>Нажми на любой товар — цепочка цены появится над ним</small>
       </div>
     </div>
     <div class="cam-bar" id="camBar">
@@ -222,7 +227,7 @@
     <div id="vrCanvasMount"></div>
     <button class="btn-vr vr-big" id="btnBigVR">Войти в VR</button>
     <div class="hud-top">
-      <div class="chip"><div class="k">Корзина · целевая цена</div><div class="v ok" id="hudMk">—</div></div>
+      <div class="chip"><div class="k">Корзина · расходы + 5%</div><div class="v ok" id="hudMk">—</div></div>
       <div class="chip"><div class="k">Экономия вашей корзины</div><div class="v ok" id="hudSave">—</div></div>
       <div class="chip"><div class="k">На новые магазины</div><div class="v" id="hudFund">—</div></div>
       <div class="chip"><div class="k" id="hudNetK">Покупок в день</div><div class="v" id="hudNet">—</div></div>
@@ -233,8 +238,8 @@
     </div>
     <div class="hud-bottom">
       <div class="controls-hint">
-        <b>На компьютере:</b> W A S D или стрелки на экране — идти · тянуть мышью — смотреть · клик по полке или пульту — ценник и кнопки.<br>
-        <b>В очках:</b> левый стик — идти · правый стик влево/вправо — поворот, вверх/вниз — уменьшить или увеличить магазин · боковая кнопка — тянуть магазин рукой · B/Y — вернуть всё как было · кнопка A — макет на ладони и обратно · курок по полу — переход, по полке — ценник</div>
+        <b>На компьютере:</b> W A S D или стрелки на экране — идти · тянуть мышью — смотреть · клик по отдельной упаковке — цепочка цены и корзина.<br>
+        <b>В очках:</b> левый стик — идти · правый стик влево/вправо — поворот, вверх/вниз — уменьшить или увеличить магазин · боковая кнопка — тянуть магазин рукой · B/Y — вернуть всё как было · кнопка A — макет на ладони и обратно · курок по полу — переход, по упаковке — цепочка цены</div>
       <div class="insp">
         <h3 id="inspTitle">Прозрачный ценник</h3>
         <div class="sub" id="inspSub">Кликни по полке в зале или наведи луч в VR</div>
@@ -245,7 +250,7 @@
 
   <aside class="side right">
     <div class="hero-benefit" id="heroCard">
-      <div class="sec-h" style="color:#047857;margin-bottom:4px;">Ваша корзина · цель −10%</div>
+      <div class="sec-h" style="color:#047857;margin-bottom:4px;">Ваша корзина · расходы + 5%</div>
       <div class="hero-big" id="heroSaveBig">—</div>
       <div class="hero-sub" id="heroSaveSub"></div>
       <div class="rub-bar" id="rubBar"></div>
@@ -273,7 +278,7 @@
 adb reverse tcp:8080 tcp:8080</pre>
         затем в браузере Quest открой <code>http://localhost:8080/index.html</code>. Интернет не нужен: three.js вшит прямо в файл.</li>
     </ul>
-    <p style="color:#0f766e;"><b>В VR:</b> начинаешь на улице напротив магазина. Зажми боковую кнопку и тяни — магазин двигается за рукой, B или Y — вернуть всё как было. Левый стик — идти, правый стик влево/вправо — поворот, вверх/вниз — уменьшить или увеличить весь магазин. Кнопка A (или X) — превратить магазин в макет перед собой и обратно. В макете курок по полу — «запрыгнуть» внутрь в это место. Курок по полке — ценник, по пульту у входа — кнопки. Боковая кнопка закрывает ценник.</p>
+    <p style="color:#0f766e;"><b>В VR:</b> начинаешь на улице напротив магазина. Зажми боковую кнопку и тяни — магазин двигается за рукой, B или Y — вернуть всё как было. Левый стик — идти, правый стик влево/вправо — поворот, вверх/вниз — уменьшить или увеличить весь магазин. Кнопка A (или X) — превратить магазин в макет перед собой и обратно. В макете курок по полу — «запрыгнуть» внутрь в это место. Курок по упаковке — цепочка цены, по пульту у входа — кнопки. Боковая кнопка закрывает ценник.</p>
     <div style="margin-top:12px;text-align:right;"><button class="btn active" id="btnCloseModal">Понятно</button></div>
   </div>
 </div>

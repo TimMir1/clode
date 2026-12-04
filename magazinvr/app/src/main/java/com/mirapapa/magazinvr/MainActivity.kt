@@ -9,13 +9,13 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
-    private val url = "https://raw.githack.com/TimMir1/clode/main/magazin-vr/index.html?v=20261204-cart"
+    private val url = "https://raw.githack.com/TimMir1/clode/main/magazin-vr/index.html?v=20261204-products5"
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val pad = (28 * resources.displayMetrics.density).toInt()
         val info = TextView(this).apply {
-            text = "Народный магазин 140 м² — прогулка в VR.\n\nОткроется браузер. Нажми большую кнопку «Войти в VR».\n\nЛевый стик — идти, правый — поворот, курок по полу — телепорт, курок по полке — 180 товаров и корзина, курок по пульту у входа — менять поток, месяц и НДС. Цены сети: московский каталог 1–7 декабря 2026. Цена Народного — расчёт, суммы поставщика можно изменить."
+            text = "Народный магазин 140 м² — прогулка в VR.\n\nОткроется браузер. Нажми большую кнопку «Войти в VR».\n\nЛевый стик — идти, правый — поворот, курок по полу — телепорт, курок по отдельному товару — табличка с цепочкой цены и кнопка корзины, курок по пульту у входа — менять поток, месяц и НДС. Цены сети: московский каталог 1–7 декабря 2026. Народный: все расходы + 5% наценки. Закупка плановая, суммы поставщика можно изменить."
             textSize = 20f
         }
         val open = Button(this).apply { text = "🛒 Открыть магазин"; textSize = 22f; setOnClickListener { launch() } }
