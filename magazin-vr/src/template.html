@@ -101,6 +101,8 @@
 @media(max-width:1100px){.layout{grid-template-columns:minmax(0,1fr)}#shopping{inset:8px}.shop-body{grid-template-columns:minmax(0,1fr) 300px}.product-icon{display:none}.product-row{flex-wrap:wrap}.product-select{flex-basis:100%}.shop-toolbar{padding:12px}.shop-head{padding:16px}.shop-head h2{font-size:22px}}
 @media(max-width:680px){#shopping{inset:0;border-radius:0}.shop-body{display:block;overflow:auto}#productList,#productDetail{overflow:visible}.shop-toolbar{flex-wrap:wrap}.shop-toolbar input{flex-basis:100%}.shop-toolbar select{flex:1;max-width:70%}.shop-head h2{font-size:20px}.price-notice{padding:8px 14px}.product-row{gap:10px}.product-prices{flex:1}#cartSummary{gap:8px;padding:12px}#cartSummary>div{min-width:42%}#cartSummary strong{font-size:21px}#cartSummary p{font-size:10px}#productDetail{border-top:1px solid #ccd7c8}}
 
+
+.target-cost{background:#edf4e9;padding:12px;border-radius:8px;font-size:12px;line-height:1.55;margin:12px 0}.target-cost p{margin-top:8px}
 </style>
 </head>
 <body>
@@ -220,8 +222,8 @@
     <div id="vrCanvasMount"></div>
     <button class="btn-vr vr-big" id="btnBigVR">Войти в VR</button>
     <div class="hud-top">
-      <div class="chip"><div class="k">Средняя покупка · модель</div><div class="v ok" id="hudMk">—</div></div>
-      <div class="chip"><div class="k">Сравнение · модель</div><div class="v ok" id="hudSave">—</div></div>
+      <div class="chip"><div class="k">Корзина · целевая цена</div><div class="v ok" id="hudMk">—</div></div>
+      <div class="chip"><div class="k">Экономия вашей корзины</div><div class="v ok" id="hudSave">—</div></div>
       <div class="chip"><div class="k">На новые магазины</div><div class="v" id="hudFund">—</div></div>
       <div class="chip"><div class="k" id="hudNetK">Покупок в день</div><div class="v" id="hudNet">—</div></div>
     </div>
@@ -243,18 +245,18 @@
 
   <aside class="side right">
     <div class="hero-benefit" id="heroCard">
-      <div class="sec-h" style="color:#047857;margin-bottom:4px;">Модель средней покупки</div>
+      <div class="sec-h" style="color:#047857;margin-bottom:4px;">Ваша корзина · цель −10%</div>
       <div class="hero-big" id="heroSaveBig">—</div>
       <div class="hero-sub" id="heroSaveSub"></div>
       <div class="rub-bar" id="rubBar"></div>
       <div class="rub-legend" id="rubLegend"></div>
     </div>
     <div class="sec">
-      <div class="sec-h">Из чего складывается покупка</div>
+      <div class="sec-h">Модель среднего чека · расходы</div>
       <div id="openLedger"></div>
     </div>
     <div class="sec">
-      <div class="sec-h">Что может пойти не так</div>
+      <div class="sec-h">Риски модели расходов</div>
       <div id="hiddenRisks"></div>
     </div>
   </aside>

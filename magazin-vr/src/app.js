@@ -159,7 +159,7 @@ scene.fog = new THREE.Fog(SKY, 60, 160);
 const W = new THREE.Group();              // весь мир (его можно уменьшать в VR)
 scene.add(W);
 
-const camera = new THREE.PerspectiveCamera(68, 1, 0.05, 300);
+const camera = new THREE.PerspectiveCamera(68, 1, 0.08, 180);
 const cameraRig = new THREE.Group();
 cameraRig.add(camera);
 scene.add(cameraRig);
@@ -340,10 +340,8 @@ for(let y=0;y<256;y+=128)for(let x=0;x<256;x+=128){tc.fillStyle=(x===y)?'#d8d1c2
 for(let i=0;i<5000;i++){const x=(i*73)%256,y=(i*131+Math.floor(i/256)*17)%256;tc.fillStyle=i%2?'#ffffff0b':'#00000006';tc.fillRect(x,y,2,1)}
 const floorTex=new THREE.CanvasTexture(tileCanvas);floorTex.colorSpace=THREE.SRGBColorSpace;floorTex.wrapS=floorTex.wrapT=THREE.RepeatWrapping;floorTex.repeat.set(14,10);floorTex.anisotropy=4;
 const tiledFloor=new THREE.Mesh(new THREE.PlaneGeometry(SW,SD),new THREE.MeshStandardMaterial({map:floorTex,roughness:.72,metalness:.02}));tiledFloor.rotation.x=-Math.PI/2;tiledFloor.position.set(SW/2,.024,SD/2);tiledFloor.receiveShadow=true;shopGroup.add(tiledFloor);
-floorPlane(0, 0, SW, SD, 0xe7e3dc, 0.02);  // пол торгового зала (светлая плитка)
-const tile = new THREE.GridHelper(14, 28, 0xa69c8d, 0xa69c8d);
-tile.position.set(7, 0.025, 5); tile.scale.z = 10 / 14 * 1; tile.material.transparent = true; tile.material.opacity = 0.15;
-shopGroup.add(tile);
+// One visible floor surface; no near-coplanar grid or duplicate plane.
+tiledFloor.userData.floor=true;floorMeshes.push(tiledFloor);
 
 // фасад: витрины + вход
 wall(0, 0, 0.5, 0.15);                                   // угол
@@ -371,13 +369,16 @@ wall(0, 7.5, 5.5, 0.12, SH, partM); wall(7.0, 7.5, SW - 7.0, 0.12, SH, partM); w
 wall(5.0, 7.6, 0.1, 0.6, SH, partM); wall(5.0, 9.2, 0.1, 0.8, SH, partM);
 wall(10.0, 7.6, 0.1, 0.6, SH, partM); wall(10.0, 9.2, 0.1, 0.8, SH, partM);
 // потолок и светильники
-box(ceilingGroup, 0, SH, 0, SW, 0.05, SD, mat(0xffffff));
+box(ceilingGroup, 0, SH-.09, 0, SW, 0.06, SD, mat(0x293d49));
 for (let x = 1.5; x < SW; x += 2.75) for (let z = 1.5; z < 7.5; z += 2.4)
-  box(ceilingGroup, x, SH - 0.04, z, 1.2, 0.03, 0.3, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  {
+    box(ceilingGroup,x-.05,SH-.20,z-.05,1.3,.12,.4,mat(0x131e26));
+    box(ceilingGroup,x,SH-.22,z,1.2,.025,.3,new THREE.MeshBasicMaterial({color:0xfff0cf}));
+  }
 const inLight = new THREE.PointLight(0xfffaf0, 1.2, 16, 1.2); inLight.position.set(7, 3.2, 3.8); shopGroup.add(inLight);
 
 // Ceiling ribs and warm lighting rails remain cheap enough for standalone VR.
-for(let z=1;z<7.5;z+=2.4)box(ceilingGroup,.2,SH-.13,z,SW-.4,.09,.08,mat(0x64756b));
+for(let z=1;z<7.5;z+=2.4)box(ceilingGroup,.2,SH-.19,z,SW-.4,.10,.10,mat(0x101d26));
 // --- оборудование
 const interactables = [];
 const propBatches = new Map();
@@ -396,7 +397,7 @@ function fillShelves(x, z, len, depth, levels, y0, dy, alongX, itemH = 0.24) {
       const w = 0.1 + rnd() * 0.14, h = itemH * (0.7 + rnd() * 0.6), c = PACKS[Math.floor(rnd() * PACKS.length)];
       if (alongX) {
         prop(x + p, y0 + s * dy, z + 0.06, w, h, depth - 0.12, c);
-        prop(x+p+.015,y0+s*dy+h*.35,z+.045,w-.03,h*.35,.016,0xf5f0dd);
+        prop(x+p+.015,y0+s*dy+h*.35,z+.038,w-.03,h*.35,.012,0xf5f0dd);
       }
       else prop(x + 0.06, y0 + s * dy, z + p, depth - 0.12, h, w, c);
       p += w + 0.03;
@@ -407,13 +408,17 @@ function equip(id, x, z, w, h, d, color) {
   const openShelf = ['dairy','meat','deli_fr','bread','grocery','drk_isl','house_sh'].includes(id);
   const m = box(shopGroup, x, 0, z, w, openShelf ? .16 : h, d, mat(color), true);
   if(openShelf){
-    const side = id==='house_sh';
-    const back=box(shopGroup,x,0,side?z:z+d-.045,side?.045:w,h,side?d:.045,mat(0x6a7771));back.userData.equipId=id;interactables.push(back);
-    for(let lv=0;lv<4;lv++){
-      const shelf=box(shopGroup,x,.19+lv*(h-.3)/4,z,w,.035,d,mat(0xe2e4de));shelf.userData.equipId=id;interactables.push(shelf);
-      if(!side)box(shopGroup,x,.19+lv*(h-.3)/4,z-.012,w,.055,.025,mat(0x466459));
+    const side=id==='house_sh',island=['grocery','drk_isl'].includes(id);
+    const levels=id==='bread'?[.45,.85,1.25]:side?[.2,.62,1.04,1.46]:island?[.2,.58,.96,1.34]:[.3,.72,1.14,1.56];
+    const back=box(shopGroup,x+.04,.17,side?z+.04:island?z+d/2-.025:z+d-.055,side?.04:w-.08,h-.17,side?d-.08:.05,mat(0x35463c));back.userData.equipId=id;interactables.push(back);
+    for(const level of levels){
+      const shelf=box(shopGroup,x+.04,level-.052,z+.035,w-.08,.04,d-.07,mat(0xae7848));shelf.userData.equipId=id;interactables.push(shelf);
+      if(!side){
+        box(shopGroup,x+.04,level-.082,z-.025,w-.08,.07,.045,mat(0x152d24));
+        if(island)box(shopGroup,x+.04,level-.082,z+d-.02,w-.08,.07,.045,mat(0x152d24));
+      }else box(shopGroup,x+w-.025,level-.082,z+.04,.045,.07,d-.08,mat(0x152d24));
     }
-    for(const xx of [x,x+w-.035])box(shopGroup,xx,0,z,.035,h,d,mat(0x87938c));
+    for(const xx of [x,x+w-.035])box(shopGroup,xx,.17,z,.035,h-.17,d,mat(0x263e30));
   }
   m.userData.equipId = id;
   interactables.push(m);
@@ -435,7 +440,7 @@ fillShelves(11.85, 6.9, 1.5, 0.5, 3, 0.45, 0.4, true, 0.16);
 // гондолы с проходами по 1,8–2,6 м
 function gondola(id, x, len, color) {
   equip(id, x, 3.4, len, 1.6, 0.8, color);
-  box(shopGroup, x, 0, 3.75, len, 1.75, 0.1, mat(0xf1f1f1));
+
   fillShelves(x, 3.4, len, 0.38, 4, 0.2, 0.38, true);
   fillShelves(x, 3.88, len, 0.38, 4, 0.2, 0.38, true);
 }
@@ -560,31 +565,14 @@ function drawBoards(e) {
   c.fillText("Это средняя покупка. Себе магазин ничего сверху не берёт.", 40, 585);
   boardMoney.tex.needsUpdate = true;
 
-  // --- табло 2
-  c = boardChain.ctx;
-  const cheaper = e.saveRub >= 0;
-  title(c, 1200, "Дешевле, чем в обычной сети?", cheaper ? "#15803d" : "#b91c1c");
-  c.textAlign = "left"; c.fillStyle = INK; c.font = "40px sans-serif";
-  c.fillText(`У нас: ${fmtRub(e.checkSell)}      В сети: ${fmtRub(e.checkNetSell)}`, 40, 160);
-  c.fillStyle = cheaper ? GREEN : RED; c.font = "bold 64px sans-serif";
-  c.fillText(cheaper ? `ДА, дешевле на ${fmtRub(e.saveRub)}` : `НЕТ, дороже на ${fmtRub(-e.saveRub)}`, 40, 245);
-  c.fillStyle = INK; c.font = "bold 34px sans-serif";
-  c.fillText(cheaper ? "Почему получилось:" : "Почему дороже:", 40, 310);
-  c.font = "32px sans-serif";
-  const why = cheaper
-    ? [`• Сеть берёт с покупателя +${S.netMk}%, мы — только расходы и 1%`, `• Покупателей хватает: ${e.totC} в день`]
-    : [`• Сеть покупает товар на ${S.gapPct}% дешевле — у неё огромные объёмы`,
-       e.vatOn ? `• Оборот больше 20 млн в год → налог НДС: +${fmtRub(e.vat / perC)} в чеке` : `• Аренда и зарплаты делятся всего на ${e.totC} покупок в день`];
-  why.forEach((t, i) => c.fillText(t, 40, 356 + i * 44));
-  c.font = "bold 34px sans-serif"; c.fillText(cheaper ? "Чтобы так и осталось:" : "Как стать дешевле:", 40, 470);
-  c.font = "32px sans-serif";
-  const need = cheaper ? null : trafficToBeatChain();
-  const how = cheaper
-    ? ["• держать поток покупателей и не раздувать расходы"]
-    : [`• закупать вместе с другими магазинами (разница должна быть < ${Math.max(0, e.breakEvenGap * 100).toFixed(0)}%)`,
-       need ? `• или привести ${need} покупателей в день вместо ${S.offC}` : "• одним потоком покупателей не догнать — нужен дешёвый закуп"];
-  how.forEach((t, i) => c.fillText(t, 40, 516 + i * 44));
-  boardChain.tex.needsUpdate = true;
+  // Published chain observations and our target are deliberately separate.
+  c=boardChain.ctx;title(c,1200,'ЦЕЛЬ: НА 10% НИЖЕ АКЦИИ СЕТИ','#17603c');
+  c.textAlign='left';c.fillStyle=INK;c.font='bold 44px sans-serif';c.fillText('180 товаров · одинаковые фасовки',40,170);
+  c.font='36px sans-serif';c.fillText('Добавляйте товары — корзина покажет экономию.',40,240);
+  c.fillText('Сеть: московский каталог 1–7 декабря 2026.',40,310);
+  c.fillStyle='#956325';c.fillText('Народный: целевая цена, закупка пока расчётная.',40,390);
+  c.font='32px sans-serif';c.fillText('В карточке: допустимая закупка и дефицит покрытия.',40,465);
+  c.fillText('Реальную цену подтвердят договоры с поставщиками.',40,530);boardChain.tex.needsUpdate=true;
 
   // --- табло 3
   c = boardStart.ctx;
@@ -689,14 +677,10 @@ function drawPanel(e) {
   c.fillStyle = INK; c.fillText("Цена", 30, 470);
   btn(300, 426, 330, 64, "честная", () => setSeg("priceMode", "auto"), S.priceMode === "auto");
   btn(654, 426, 330, 64, `обещанная +${S.capMk}%`, () => setSeg("priceMode", "cap"), S.priceMode === "cap");
-  const ok = e.saveRub >= 0;
-  c.fillStyle = ok ? "#dcfce7" : "#fee2e2"; c.fillRect(20, 520, PW - 40, 220);
-  c.fillStyle = INK; c.font = "36px sans-serif";
-  c.fillText(`Средний чек у нас: ${fmtRub(e.checkSell)}, в сети: ${fmtRub(e.checkNetSell)}`, 44, 578);
-  c.fillStyle = ok ? GREEN : RED; c.font = "bold 52px sans-serif";
-  c.fillText(ok ? `Дешевле сети на ${fmtRub(e.saveRub)} ✓` : `Дороже сети на ${fmtRub(-e.saveRub)} ✗`, 44, 650);
-  c.fillStyle = GREY; c.font = "30px sans-serif";
-  c.fillText(e.netAfterTax >= 0 ? `На новые магазины: ${fmtRub(e.netAfterTax)} в месяц` : `Убыток: ${fmtRub(-e.netAfterTax)} в месяц — доплачивает владелец`, 44, 708);
+  c.fillStyle='#e7f1df';c.fillRect(20,520,PW-40,220);c.fillStyle=GREEN;c.font='bold 48px sans-serif';
+  c.fillText('Каталог: цель −10% к акции сети',44,585);
+  c.fillStyle=INK;c.font='30px sans-serif';c.fillText('Курок по полке → товары и корзина.',44,645);
+  c.fillText('Настройки меняют расходы и допустимую закупку.',44,704);
   panel.tex.needsUpdate = true;
 }
 function setVal(key, v, min, max) {
@@ -754,7 +738,7 @@ function placeShopVR(point){const p=camera.getWorldPosition(new THREE.Vector3())
 function drawShopVR(){if(!shopping)return;const c=shopVR.ctx;c.fillStyle='#f7f7f2';c.fillRect(0,0,1200,1000);vrButtons=[];
  const text=(s,x,y,size=26,color='#193b2e')=>{c.font=`${size}px sans-serif`;c.fillStyle=color;c.textAlign='left';c.fillText(s,x,y)};
  const btn=(s,x,y,w,h,act)=>{c.fillStyle='#d5e5c4';c.fillRect(x,y,w,h);text(s,x+14,y+h*.65,26);vrButtons.push({x,y,w,h,act})};
- c.fillStyle='#173f32';c.fillRect(0,0,1200,96);text('НАРОДНЫЙ · МОСКВА · 180 ТОВАРОВ',26,48,32,'#ffffff');text('Сеть: каталог 1–7 декабря 2026 · Народный: расчёт',26,80,22,'#d7e6c6');
+ c.fillStyle='#173f32';c.fillRect(0,0,1200,96);text('НАРОДНЫЙ · МОСКВА · 180 ТОВАРОВ',26,48,32,'#ffffff');text('Сеть: каталог декабря · Народный: цель −10%',26,80,22,'#d7e6c6');
  btn('Закрыть',1030,14,150,60,()=>{shopVR.mesh.visible=false});
  btn(vrBasket?'Все товары':'Корзина',24,108,210,56,()=>{vrBasket=!vrBasket;vrPage=0;drawShopVR()});
  btn('Все отделы',250,108,230,56,()=>{vrCategory='';vrPage=0;drawShopVR()});
@@ -762,12 +746,12 @@ function drawShopVR(){if(!shopping)return;const c=shopVR.ctx;c.fillStyle='#f7f7f
  const cart=shopping.getCart(),items=shopping.catalog.filter(p=>(!vrCategory||p.category===vrCategory)&&(!vrBasket||cart[p.id]));
  const pages=Math.max(1,Math.ceil(items.length/5));vrPage=Math.min(vrPage,pages-1);
  items.slice(vrPage*5,vrPage*5+5).forEach((p,i)=>{const y=184+i*98,v=shopping.getPrice(p);c.fillStyle=i%2?'#edf2e8':'#ffffff';c.fillRect(20,y,1160,90);
- const name=p.name.length>57?p.name.slice(0,55)+'…':p.name;text(name,34,y+32,25);text(`Народный (оценка): ${money(v.ours)}   Сеть: ${money(v.chain)}`,34,y+66,23);
+ const name=p.name.length>57?p.name.slice(0,55)+'…':p.name;text(name,34,y+32,25);text(`Народный (цель −10%): ${money(v.ours)}   Сеть: ${money(v.chain)}`,34,y+66,23);
  btn('?',825,y+12,55,64,()=>{vrSelected=p.id;drawShopVR()});btn('−',895,y+12,60,64,()=>shopping.change(p.id,-1));text(String(cart[p.id]||0),974,y+52,28);btn('+',1045,y+12,90,64,()=>shopping.change(p.id,1));});
  if(!items.length)text('Корзина пуста. Добавьте товары кнопкой +.',40,240,30);
  btn('←',24,690,90,55,()=>{vrPage=Math.max(0,vrPage-1);drawShopVR()});text(`${vrPage+1} / ${pages}`,145,728,26);btn('→',275,690,90,55,()=>{vrPage=Math.min(pages-1,vrPage+1);drawShopVR()});
- const chosen=shopping.catalog.find(p=>p.id===vrSelected)||items[vrPage*5];if(chosen){const v=shopping.getPrice(chosen);text(chosen.name.slice(0,65),24,790,24);text(`Производитель ${money(v.producer)} + посредник ${money(v.middle)} + доставка ${money(v.delivery)}`,24,827,23);text(`У порога ${money(v.landed)} + магазин ${money(v.store)} = ${money(v.ours)}`,24,863,25);text('Суммы поставщика — оценка / ваш ввод. Это выручка, не прибыль.',24,896,21,'#856222')}
- const t=shopping.getTotals(),d=t.chain-t.ours;c.fillStyle='#173f32';c.fillRect(0,920,1200,80);text(`Корзина ${t.count} · Народный ${money(t.ours)} · Сеть ${money(t.chain)}`,24,951,27,'#fff');text(`${d>=0?'Возможная экономия':'Переплата'}: ${money(Math.abs(d))}`,24,983,26,'#dbe9a6');shopVR.tex.needsUpdate=true;}
+ const chosen=shopping.catalog.find(p=>p.id===vrSelected)||items[vrPage*5];if(chosen){const v=shopping.getPrice(chosen);text(chosen.name.slice(0,65),24,790,24);text(`Производитель ${money(v.producer)} + посредник ${money(v.middle)} + доставка ${money(v.delivery)}`,24,827,23);text(`У порога ${money(v.landed)} + магазин ${money(v.store)} = ${money(v.ours)}`,24,863,25);text(`Закупка для цели ≤ ${money(v.maxPurchase)}. Дефицит покрытия: ${money(v.gap)}.`,24,896,21,'#856222')}
+ const t=shopping.getTotals(),d=t.chain-t.ours;c.fillStyle='#173f32';c.fillRect(0,920,1200,80);text(`Корзина ${t.count} · Народный ${money(t.ours)} · Сеть ${money(t.chain)}`,24,951,27,'#fff');text(`${d>=0?'Экономия при целевой цене':'Переплата'}: ${money(Math.abs(d))}`,24,983,26,'#dbe9a6');shopVR.tex.needsUpdate=true;}
 function pressShopVR(uv){const x=uv.x*1200,y=(1-uv.y)*1000;vrButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)?.act()}
 
 // ============================================================================
@@ -906,6 +890,7 @@ function refreshUI() {
   tagMeshes.forEach(m => { m.visible = S.tags; });
   drawBoards(eco);
   shopping?.render();
+  updateBasketSummary();
   if(shopping && shopVR.mesh.visible)drawShopVR();
   if (S.selectedObjId) updateInspector(S.selectedObjId);
 }
@@ -1273,5 +1258,17 @@ document.getElementById("btnCloseModal").addEventListener("click", () => documen
 S.selectedObjId = "dairy";
 refreshUI();
 setCamMode("walk");
-shopping = createShopping({getMarkup:()=>eco.actualMk,onChange:()=>{if(shopVR.mesh.visible)drawShopVR()}});
+shopping = createShopping({getMarkup:()=>eco.actualMk,onChange:()=>{updateBasketSummary();if(shopVR.mesh.visible)drawShopVR()}});
+updateBasketSummary();
+function updateBasketSummary(){
+ if(!shopping)return;const t=shopping.getTotals(),d=t.chain-t.ours;
+ document.getElementById('hudMk').textContent=money(t.ours);
+ document.getElementById('hudSave').textContent=t.count?`Дешевле на ${money(d)}`:'Цель: −10% к акции';
+ document.getElementById('hudSave').className='v ok';
+ document.getElementById('heroCard').classList.remove('neg');
+ document.getElementById('heroSaveBig').style.color='#176847';
+ document.getElementById('rubBar').style.display='none';document.getElementById('rubLegend').style.display='none';
+ document.getElementById('heroSaveBig').textContent=t.count?`Экономия ${money(d)}`:'Цены на 10% ниже сети';
+ document.getElementById('heroSaveSub').textContent=t.count?`Ваша корзина: Народный ${money(t.ours)}, сеть ${money(t.chain)}. Целевая цена; условия закупки — в карточке.`:'Добавьте товары в корзину. Цены Народного целевые; требуемая закупка и дефицит покрытия показаны в карточке.';
+}
 window.__magazin = { shopping, renderer, scene, shopVR, drawShopVR, pressShopVR, S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };
