@@ -1,3 +1,5 @@
+import catalog from './catalog.json';
+import { createShopping, money, categories } from './shopping.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
@@ -15,6 +17,7 @@ const USN_RATE = 0.15;      // УСН «доходы минус расходы»
 const USN_MIN = 0.01;       // минимальный налог 1% от доходов
 const POS_LIMIT = 320;      // чеков в день на одну кассу
 
+let shopping;
 const S = {
   priceMode: "auto", capMk: 25.0, devPct: 1.0, netMk: 34, gapPct: 8,
   offC: 250, onC: 50, cogsBasket: 750, monthIdx: 6,
@@ -323,16 +326,23 @@ const wallGroup = new THREE.Group(); shopGroup.add(wallGroup);
 const ceilingGroup = new THREE.Group(); shopGroup.add(ceilingGroup);
 const upperFloors = W.children.find(o => o.position.y > SH && o.position.x > 5 && o.position.x < 9);
 const wallMeshes = [];
-const wallM = mat(0xf8f6f1), partM = mat(0xeef2f3), glassM = mat(0xcfeefe, { r: 0.05, a: 0.28 }), frameM = mat(0x4a5560, { m: 0.5, r: 0.4 });
+const wallM = mat(0xf8f6f1), partM = mat(0x90a99c), glassM = mat(0xcfeefe, { r: 0.05, a: 0.28 }), frameM = mat(0x4a5560, { m: 0.5, r: 0.4 });
 function wall(x, z, w, d, h = SH, m = wallM, y0 = 0, solid = true) {
   const mesh = box(wallGroup, x, y0, z, w, h, d, m);
   wallMeshes.push(mesh);
   if (solid) obstacle(x, z, w, d);
   return mesh;
 }
+// Textured tile surface and contrasting structural trim give the room depth.
+const tileCanvas=document.createElement('canvas');tileCanvas.width=tileCanvas.height=256;
+const tc=tileCanvas.getContext('2d');tc.fillStyle='#b9b3a5';tc.fillRect(0,0,256,256);
+for(let y=0;y<256;y+=128)for(let x=0;x<256;x+=128){tc.fillStyle=(x===y)?'#d8d1c2':'#cec7b8';tc.fillRect(x+2,y+2,124,124);}
+for(let i=0;i<5000;i++){const x=(i*73)%256,y=(i*131+Math.floor(i/256)*17)%256;tc.fillStyle=i%2?'#ffffff0b':'#00000006';tc.fillRect(x,y,2,1)}
+const floorTex=new THREE.CanvasTexture(tileCanvas);floorTex.colorSpace=THREE.SRGBColorSpace;floorTex.wrapS=floorTex.wrapT=THREE.RepeatWrapping;floorTex.repeat.set(14,10);floorTex.anisotropy=4;
+const tiledFloor=new THREE.Mesh(new THREE.PlaneGeometry(SW,SD),new THREE.MeshStandardMaterial({map:floorTex,roughness:.72,metalness:.02}));tiledFloor.rotation.x=-Math.PI/2;tiledFloor.position.set(SW/2,.024,SD/2);tiledFloor.receiveShadow=true;shopGroup.add(tiledFloor);
 floorPlane(0, 0, SW, SD, 0xe7e3dc, 0.02);  // пол торгового зала (светлая плитка)
-const tile = new THREE.GridHelper(14, 28, 0xd4cec4, 0xd4cec4);
-tile.position.set(7, 0.025, 5); tile.scale.z = 10 / 14 * 1; tile.material.transparent = true; tile.material.opacity = 0.5;
+const tile = new THREE.GridHelper(14, 28, 0xa69c8d, 0xa69c8d);
+tile.position.set(7, 0.025, 5); tile.scale.z = 10 / 14 * 1; tile.material.transparent = true; tile.material.opacity = 0.15;
 shopGroup.add(tile);
 
 // фасад: витрины + вход
@@ -347,7 +357,14 @@ for (const [a, b] of [[0.5, DOOR0], [DOOR1, SW - 0.5]]) {
 }
 wall(0, 0, SW, 0.15, SH - 2.9, wallM, 2.9, false);        // над витринами
 box(wallGroup, DOOR0, 0, 0.0, 0.08, 2.9, 0.15, frameM); box(wallGroup, DOOR1 - 0.08, 0, 0.0, 0.08, 2.9, 0.15, frameM);
-wall(0, 0, 0.15, SD); wall(SW - 0.15, 0, 0.15, SD); wall(0, SD - 0.15, SW, 0.15);
+wall(0, 0, 0.15, SD, SH, mat(0xb2c5bd)); wall(SW - 0.15, 0, 0.15, SD, SH, mat(0xdac6a6)); wall(0, SD - 0.15, SW, 0.15, SH, mat(0x698a80));
+for (const x of [0.16, SW-0.21]) {
+ box(wallGroup,x,.03,.16,.05,.16,SD-.32,mat(0x354e46));
+ box(wallGroup,x,3.15,.16,.05,.08,SD-.32,mat(0x354e46));
+ for(let z=.2;z<SD;z+=2)box(wallGroup,x,0,z,.06,SH,.065,mat(0x466459));
+}
+box(wallGroup,.16,.03,7.44,5.3,.16,.06,mat(0x354e46));
+box(wallGroup,7,.03,7.44,6.8,.16,.06,mat(0x354e46));
 // перегородка зал | подсобка (проём 5.5..7.0)
 wall(0, 7.5, 5.5, 0.12, SH, partM); wall(7.0, 7.5, SW - 7.0, 0.12, SH, partM); wall(5.5, 7.5, 1.5, 0.12, SH - 2.3, partM, 2.3, false);
 // подсобка: три комнаты с проходами
@@ -359,6 +376,8 @@ for (let x = 1.5; x < SW; x += 2.75) for (let z = 1.5; z < 7.5; z += 2.4)
   box(ceilingGroup, x, SH - 0.04, z, 1.2, 0.03, 0.3, new THREE.MeshBasicMaterial({ color: 0xffffff }));
 const inLight = new THREE.PointLight(0xfffaf0, 1.2, 16, 1.2); inLight.position.set(7, 3.2, 3.8); shopGroup.add(inLight);
 
+// Ceiling ribs and warm lighting rails remain cheap enough for standalone VR.
+for(let z=1;z<7.5;z+=2.4)box(ceilingGroup,.2,SH-.13,z,SW-.4,.09,.08,mat(0x64756b));
 // --- оборудование
 const interactables = [];
 const propBatches = new Map();
@@ -375,14 +394,27 @@ function fillShelves(x, z, len, depth, levels, y0, dy, alongX, itemH = 0.24) {
     let p = 0.05;
     while (p < len - 0.15) {
       const w = 0.1 + rnd() * 0.14, h = itemH * (0.7 + rnd() * 0.6), c = PACKS[Math.floor(rnd() * PACKS.length)];
-      if (alongX) prop(x + p, y0 + s * dy, z + 0.06, w, h, depth - 0.12, c);
+      if (alongX) {
+        prop(x + p, y0 + s * dy, z + 0.06, w, h, depth - 0.12, c);
+        prop(x+p+.015,y0+s*dy+h*.35,z+.045,w-.03,h*.35,.016,0xf5f0dd);
+      }
       else prop(x + 0.06, y0 + s * dy, z + p, depth - 0.12, h, w, c);
       p += w + 0.03;
     }
   }
 }
 function equip(id, x, z, w, h, d, color) {
-  const m = box(shopGroup, x, 0, z, w, h, d, mat(color), true);
+  const openShelf = ['dairy','meat','deli_fr','bread','grocery','drk_isl','house_sh'].includes(id);
+  const m = box(shopGroup, x, 0, z, w, openShelf ? .16 : h, d, mat(color), true);
+  if(openShelf){
+    const side = id==='house_sh';
+    const back=box(shopGroup,x,0,side?z:z+d-.045,side?.045:w,h,side?d:.045,mat(0x6a7771));back.userData.equipId=id;interactables.push(back);
+    for(let lv=0;lv<4;lv++){
+      const shelf=box(shopGroup,x,.19+lv*(h-.3)/4,z,w,.035,d,mat(0xe2e4de));shelf.userData.equipId=id;interactables.push(shelf);
+      if(!side)box(shopGroup,x,.19+lv*(h-.3)/4,z-.012,w,.055,.025,mat(0x466459));
+    }
+    for(const xx of [x,x+w-.035])box(shopGroup,xx,0,z,.035,h,d,mat(0x87938c));
+  }
   m.userData.equipId = id;
   interactables.push(m);
   obstacle(x, z, w, d);
@@ -420,7 +452,13 @@ box(shopGroup, 1.55, 0.9, 0.75, 0.75, 0.03, 1.3, mat(0xbfe6ff, { a: 0.6, r: 0.1 
 // овощи и фрукты — наклонные стеллажи у правой стены
 function produce(id, z, colors) {
   equip(id, SW - 0.9, z, 0.75, 0.95, 2.0, 0xb88a5a);
-  for (let i = 0; i < 4; i++) box(shopGroup, SW - 0.85, 0.95, z + 0.06 + i * 0.48, 0.65, 0.18, 0.42, mat(colors[i % colors.length], { r: 0.8 }));
+  for (let i = 0; i < 4; i++) {
+    box(shopGroup, SW-.85,.95,z+.06+i*.48,.65,.08,.42,mat(0x684d32));
+    for(let a=0;a<4;a++)for(let b=0;b<3;b++){
+      const fruit=new THREE.Mesh(new THREE.SphereGeometry(.072,8,6),mat(colors[i%colors.length],{r:.55}));
+      fruit.position.set(SW-.76+a*.145,1.08,z+.13+i*.48+b*.125);fruit.scale.y=id==='veg'?.8:1;shopGroup.add(fruit);
+    }
+  }
 }
 produce("veg", 2.2, [0xd94f3d, 0x6fb24a, 0xc79a52, 0xf0a33c]);
 produce("fruit", 4.5, [0xf5d547, 0xe2533b, 0x8fc94a, 0xf39c34]);
@@ -454,7 +492,7 @@ function canvasPlane(cw, ch, pw, ph, opts = {}) {
 }
 function hang(p, x, y, z, ry) { p.mesh.position.set(x, y, z); p.mesh.rotation.y = ry; shopGroup.add(p.mesh); return p; }
 // Табло 1: куда уходят деньги (висит над центральным проходом, видно с улицы)
-const boardMoney = hang(canvasPlane(1200, 600, 3.4, 1.7), 6.5, 2.6, 2.0, Math.PI);
+const boardMoney = hang(canvasPlane(1200, 600, 2.4, 1.2), 6.25, 2.95, 7.42, Math.PI);
 // Табло 2: дешевле ли, чем в сети (левая стена)
 const boardChain = hang(canvasPlane(1200, 600, 3.4, 1.7), 0.17, 2.65, 4.4, Math.PI / 2);
 // Табло 3: первые месяцы и риски (правая стена)
@@ -595,16 +633,13 @@ const tagMeshes = TAGS.map(([id, x, y, z, ry]) => {
   return t.mesh;
 });
 function drawTag(c, spec, e, w, h) {
-  const p = skuPrices(spec, e);
-  c.fillStyle = "#ffffff"; c.fillRect(0, 0, w, h);
-  c.fillStyle = p.diff >= 0 ? "#16a34a" : "#dc2626"; c.fillRect(0, 0, w, 14);
-  c.textAlign = "left"; c.fillStyle = INK; c.font = "bold 34px sans-serif"; c.fillText(spec.sku, 22, 58);
-  c.font = "bold 70px sans-serif"; c.fillText(`${p.sellP.toFixed(2)} ₽`, 22, 140);
-  c.font = "26px sans-serif"; c.fillStyle = GREY;
-  c.fillText(`поставщику ${spec.inCost.toFixed(2)} · магазину ${p.expPart.toFixed(2)}`, 22, 186);
-  c.fillText(`на новые магазины ${p.devPart.toFixed(2)} ₽`, 22, 220);
-  c.fillStyle = p.diff >= 0 ? "#15803d" : "#dc2626"; c.font = "bold 30px sans-serif";
-  c.fillText(`В сети ≈ ${p.netP.toFixed(0)} ₽ — у нас ${p.diff >= 0 ? "дешевле" : "дороже"} на ${Math.abs(p.diff).toFixed(0)} ₽`, 22, 270);
+  c.fillStyle='#f8fbf2';c.fillRect(0,0,w,h);c.fillStyle='#214d39';c.fillRect(0,0,w,70);
+  c.textAlign='left';c.font='bold 30px sans-serif';c.fillStyle='#ffffff';c.fillText(categories[spec.id]||spec.title,18,46);
+  const count=catalog.filter(p=>p.category===spec.id).length;
+  c.fillStyle='#214d39';c.font='bold 64px sans-serif';c.fillText(`${count} товаров`,22,150);
+  c.font='27px sans-serif';c.fillText('Выбрать → добавить в корзину',22,208);
+  c.fillStyle='#6b795f';c.font='22px sans-serif';c.fillText('Москва · цены каталога 1–7 декабря',22,254);
+
 }
 function drawTags(e) {
   tagMeshes.forEach(m => {
@@ -710,6 +745,30 @@ function wrapText(c, text, x, y, maxW, lh) {
   }
   if (line) c.fillText(line, x, y);
 }
+
+// VR catalogue uses the same cart and integer kopeck calculations as desktop.
+const shopVR=canvasPlane(1200,1000,1.32,1.10);
+shopVR.mesh.visible=false;shopVR.mesh.userData.shop=true;shopVR.mesh.renderOrder=20;shopVR.mesh.material.depthTest=false;scene.add(shopVR.mesh);
+let vrCategory='',vrPage=0,vrBasket=false,vrSelected=null,vrButtons=[];
+function placeShopVR(point){const p=camera.getWorldPosition(new THREE.Vector3()),d=new THREE.Vector3();camera.getWorldDirection(d);d.y=0;d.normalize();shopVR.mesh.position.copy(p).addScaledVector(d,1.15);shopVR.mesh.position.y=p.y-.12;shopVR.mesh.lookAt(p);shopVR.mesh.visible=true;vrCard.mesh.visible=false;}
+function drawShopVR(){if(!shopping)return;const c=shopVR.ctx;c.fillStyle='#f7f7f2';c.fillRect(0,0,1200,1000);vrButtons=[];
+ const text=(s,x,y,size=26,color='#193b2e')=>{c.font=`${size}px sans-serif`;c.fillStyle=color;c.textAlign='left';c.fillText(s,x,y)};
+ const btn=(s,x,y,w,h,act)=>{c.fillStyle='#d5e5c4';c.fillRect(x,y,w,h);text(s,x+14,y+h*.65,26);vrButtons.push({x,y,w,h,act})};
+ c.fillStyle='#173f32';c.fillRect(0,0,1200,96);text('НАРОДНЫЙ · МОСКВА · 180 ТОВАРОВ',26,48,32,'#ffffff');text('Сеть: каталог 1–7 декабря 2026 · Народный: расчёт',26,80,22,'#d7e6c6');
+ btn('Закрыть',1030,14,150,60,()=>{shopVR.mesh.visible=false});
+ btn(vrBasket?'Все товары':'Корзина',24,108,210,56,()=>{vrBasket=!vrBasket;vrPage=0;drawShopVR()});
+ btn('Все отделы',250,108,230,56,()=>{vrCategory='';vrPage=0;drawShopVR()});
+ text(categories[vrCategory]||'Выбирай товар и нажимай +',500,145,26);
+ const cart=shopping.getCart(),items=shopping.catalog.filter(p=>(!vrCategory||p.category===vrCategory)&&(!vrBasket||cart[p.id]));
+ const pages=Math.max(1,Math.ceil(items.length/5));vrPage=Math.min(vrPage,pages-1);
+ items.slice(vrPage*5,vrPage*5+5).forEach((p,i)=>{const y=184+i*98,v=shopping.getPrice(p);c.fillStyle=i%2?'#edf2e8':'#ffffff';c.fillRect(20,y,1160,90);
+ const name=p.name.length>57?p.name.slice(0,55)+'…':p.name;text(name,34,y+32,25);text(`Народный (оценка): ${money(v.ours)}   Сеть: ${money(v.chain)}`,34,y+66,23);
+ btn('?',825,y+12,55,64,()=>{vrSelected=p.id;drawShopVR()});btn('−',895,y+12,60,64,()=>shopping.change(p.id,-1));text(String(cart[p.id]||0),974,y+52,28);btn('+',1045,y+12,90,64,()=>shopping.change(p.id,1));});
+ if(!items.length)text('Корзина пуста. Добавьте товары кнопкой +.',40,240,30);
+ btn('←',24,690,90,55,()=>{vrPage=Math.max(0,vrPage-1);drawShopVR()});text(`${vrPage+1} / ${pages}`,145,728,26);btn('→',275,690,90,55,()=>{vrPage=Math.min(pages-1,vrPage+1);drawShopVR()});
+ const chosen=shopping.catalog.find(p=>p.id===vrSelected)||items[vrPage*5];if(chosen){const v=shopping.getPrice(chosen);text(chosen.name.slice(0,65),24,790,24);text(`Производитель ${money(v.producer)} + посредник ${money(v.middle)} + доставка ${money(v.delivery)}`,24,827,23);text(`У порога ${money(v.landed)} + магазин ${money(v.store)} = ${money(v.ours)}`,24,863,25);text('Суммы поставщика — оценка / ваш ввод. Это выручка, не прибыль.',24,896,21,'#856222')}
+ const t=shopping.getTotals(),d=t.chain-t.ours;c.fillStyle='#173f32';c.fillRect(0,920,1200,80);text(`Корзина ${t.count} · Народный ${money(t.ours)} · Сеть ${money(t.chain)}`,24,951,27,'#fff');text(`${d>=0?'Возможная экономия':'Переплата'}: ${money(Math.abs(d))}`,24,983,26,'#dbe9a6');shopVR.tex.needsUpdate=true;}
+function pressShopVR(uv){const x=uv.x*1200,y=(1-uv.y)*1000;vrButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)?.act()}
 
 // ============================================================================
 // 5. ЛЮДИ (руки, ноги, походка) — у каждого свой маршрут, никто не толкается
@@ -846,10 +905,13 @@ function refreshUI() {
   [...shoppers.map(w => w.p), ...couriers.map(w => w.p), ...passers.map(w => w.p), cashier, buyer].forEach(p => { p.g.visible = S.people; });
   tagMeshes.forEach(m => { m.visible = S.tags; });
   drawBoards(eco);
+  shopping?.render();
+  if(shopping && shopVR.mesh.visible)drawShopVR();
   if (S.selectedObjId) updateInspector(S.selectedObjId);
 }
 
 function updateInspector(id) {
+  if(categories[id]) {document.getElementById('inspTitle').textContent=categories[id];document.getElementById('inspSub').textContent='Нажмите на полку: 180 товаров, корзина и путь цены.';document.getElementById('inspGrid').innerHTML='<div class="insp-cell">Сеть: каталог декабря</div><div class="insp-cell">Народный: расчёт</div>';return;}
   const spec = SAMPLE_SKUS.find(s => s.id === id);
   if (!spec) return;
   document.getElementById("inspTitle").textContent = spec.inCost > 0 ? spec.sku : spec.title;
@@ -873,7 +935,7 @@ function updateInspector(id) {
 let yaw = Math.PI, pitch = 0;
 const keys = {}, padState = { f: 0, b: 0, tl: 0, tr: 0 };
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
-const START = [6.9, -11];
+const START = [6.9, 1.0];
 
 function applyCutaway() {
   const cut = S.camMode === "iso" || S.camMode === "plan" || W.scale.x < 0.6;
@@ -898,7 +960,7 @@ function setCamMode(mode) {
   }
   applyCutaway();
 }
-window.addEventListener("keydown", e => { keys[e.code] = true; });
+window.addEventListener("keydown", e => { if(shopping?.isOpen() || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return; keys[e.code] = true; });
 window.addEventListener("keyup", e => { keys[e.code] = false; });
 
 const dom = renderer.domElement;
@@ -930,16 +992,22 @@ document.querySelectorAll("#movePad button").forEach(b => {
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, off));
 });
 
-const pickList = () => [...interactables, ...wallMeshes, ...floorMeshes];
+const pickList = () => [...interactables, ...wallMeshes, ...floorMeshes, ...(shopVR.mesh.visible ? [shopVR.mesh] : [])];
 function pickTargets() { return pickList().filter(o => o.visible !== false && (!o.parent || o.parent.visible !== false)); }
 
 function handlePick(hits, ctrl) {
   const hit = hits[0];
   if (!hit) return;
   const o = hit.object;
+  if(o.userData.shop && hit.uv){pressShopVR(hit.uv);return;}
   if (o.userData.panel && hit.uv) { pressPanel(hit.uv); return; }
   if (o.userData.equipId) {
     S.selectedObjId = o.userData.equipId;
+    if(shopping && (categories[S.selectedObjId] || S.selectedObjId==='pos')) {
+      if(renderer.xr.isPresenting){vrCategory=categories[S.selectedObjId]?S.selectedObjId:'';vrPage=0;vrBasket=S.selectedObjId==='pos';drawShopVR();placeShopVR(hit.point);}
+      else shopping.open(S.selectedObjId);
+      return;
+    }
     updateInspector(S.selectedObjId);
     if (renderer.xr.isPresenting && drawVRCard(S.selectedObjId, eco)) placeVRCard(hit.point);
     return;
@@ -1019,7 +1087,7 @@ for (let i = 0; i < 2; i++) {
     setRayFrom(ctrl);
     handlePick(raycaster.intersectObjects(pickTargets(), false), ctrl);
   });
-  ctrl.addEventListener("squeezestart", () => { vrCard.mesh.visible = false; });
+  ctrl.addEventListener("squeezestart", () => { vrCard.mesh.visible = false; shopVR.mesh.visible=false; });
   cameraRig.add(ctrl); controllers.push(ctrl);
 }
 const teleRing = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.25, 24), new THREE.MeshBasicMaterial({ color: 0x0d9488, side: THREE.DoubleSide }));
@@ -1071,6 +1139,7 @@ async function toggleVR() {
   }
 }
 function onSessionEnd() {
+  shopVR.mesh.visible=false;
   currentSession = null;
   vrCard.mesh.visible = false; teleRing.visible = false; sun.castShadow = true;
   W.scale.setScalar(1); W.position.set(0, 0, 0);
@@ -1146,7 +1215,7 @@ renderer.setAnimationLoop(() => {
     yaw += (padState.tl - padState.tr) * 1.6 * dt;
     camera.rotation.order = "YXZ";
     camera.rotation.set(pitch, yaw, 0);
-    const sp = 2.8 * dt;
+    const sp = shopping?.isOpen() ? 0 : 2.8 * dt;
     fwd.set(0, 0, -1).applyAxisAngle(Y_AXIS, yaw); right.set(1, 0, 0).applyAxisAngle(Y_AXIS, yaw);
     const f = (keys.KeyW || keys.ArrowUp || padState.f ? 1 : 0) - (keys.KeyS || keys.ArrowDown || padState.b ? 1 : 0);
     const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
@@ -1204,4 +1273,5 @@ document.getElementById("btnCloseModal").addEventListener("click", () => documen
 S.selectedObjId = "dairy";
 refreshUI();
 setCamMode("walk");
-window.__magazin = { S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };
+shopping = createShopping({getMarkup:()=>eco.actualMk,onChange:()=>{if(shopVR.mesh.visible)drawShopVR()}});
+window.__magazin = { shopping, renderer, scene, shopVR, drawShopVR, pressShopVR, S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };

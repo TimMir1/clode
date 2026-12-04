@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "@playwright/test": "^1.65.2",
+    "esbuild": "^0.28.2",
+    "three": "^0.160.0"
+  },
+  "name": "narodny-magazin-vr",
+  "private": true,
+  "scripts": {
+    "build": "node src/build.mjs"
+  }
+}
