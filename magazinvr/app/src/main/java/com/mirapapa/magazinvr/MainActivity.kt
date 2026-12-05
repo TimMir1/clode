@@ -9,7 +9,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class MainActivity : Activity() {
-    private val url = "https://raw.githack.com/TimMir1/clode/24d7025470651a74eda47fe8d9f2a24ef4d59f4f/magazin-vr/index.html"
+    private val url = "https://raw.githack.com/TimMir1/clode/main/magazin-vr/index.html"
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
