@@ -14,6 +14,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: 8.7 }
+      - name: Pin page URL to this commit
+        run: sed -i "s#/clode/main/magazin-vr#/clode/${GITHUB_SHA}/magazin-vr#" magazinvr/app/src/main/java/com/mirapapa/magazinvr/MainActivity.kt && grep -n githack magazinvr/app/src/main/java/com/mirapapa/magazinvr/MainActivity.kt
       - run: gradle assembleDebug --no-daemon
         working-directory: magazinvr
       - uses: actions/upload-artifact@v4
