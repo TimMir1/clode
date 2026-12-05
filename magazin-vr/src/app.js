@@ -370,16 +370,16 @@ wall(0, 7.5, 5.5, 0.12, SH, partM); wall(7.0, 7.5, SW - 7.0, 0.12, SH, partM); w
 wall(5.0, 7.6, 0.1, 0.6, SH, partM); wall(5.0, 9.2, 0.1, 0.8, SH, partM);
 wall(10.0, 7.6, 0.1, 0.6, SH, partM); wall(10.0, 9.2, 0.1, 0.8, SH, partM);
 // потолок и светильники
-box(ceilingGroup, 0, SH-.09, 0, SW, 0.06, SD, mat(0x293d49));
+box(ceilingGroup, 0, SH-.09, 0, SW, 0.06, SD, mat(0xf7f6f2));
 for (let x = 1.5; x < SW; x += 2.75) for (let z = 1.5; z < 7.5; z += 2.4)
   {
-    box(ceilingGroup,x-.05,SH-.20,z-.05,1.3,.12,.4,mat(0x131e26));
+    box(ceilingGroup,x-.05,SH-.20,z-.05,1.3,.12,.4,mat(0xe7e5e4));
     box(ceilingGroup,x,SH-.22,z,1.2,.025,.3,new THREE.MeshBasicMaterial({color:0xfff0cf}));
   }
 const inLight = new THREE.PointLight(0xfffaf0, 1.2, 16, 1.2); inLight.position.set(7, 3.2, 3.8); shopGroup.add(inLight);
 
 // Ceiling ribs and warm lighting rails remain cheap enough for standalone VR.
-for(let z=1;z<7.5;z+=2.4)box(ceilingGroup,.2,SH-.19,z,SW-.4,.10,.10,mat(0x101d26));
+for(let z=1;z<7.5;z+=2.4)box(ceilingGroup,.2,SH-.19,z,SW-.4,.10,.10,mat(0xdedbd5));
 // --- оборудование
 const interactables = [];
 const propBatches = new Map();
@@ -399,15 +399,15 @@ function equip(id, x, z, w, h, d, color) {
   if(openShelf){
     const side=id==='house_sh',island=['grocery','drk_isl'].includes(id);
     const levels=id==='bread'?[.45,.85,1.25]:side?[.2,.62,1.04,1.46]:island?[.2,.58,.96,1.34]:[.3,.72,1.14,1.56];
-    const back=box(shopGroup,x+.04,.17,side?z+.04:island?z+d/2-.025:z+d-.055,side?.04:w-.08,h-.17,side?d-.08:.05,mat(0x35463c));back.userData.equipId=id;interactables.push(back);
+    const back=box(shopGroup,x+.04,.17,side?z+.04:island?z+d/2-.025:z+d-.055,side?.04:w-.08,h-.17,side?d-.08:.05,mat(0xf3f1ec));back.userData.equipId=id;interactables.push(back);
     for(const level of levels){
       const shelf=box(shopGroup,x+.04,level-.052,z+.035,w-.08,.04,d-.07,mat(0xae7848));shelf.userData.equipId=id;interactables.push(shelf);
       if(!side){
-        box(shopGroup,x+.04,level-.082,z-.025,w-.08,.07,.045,mat(0x152d24));
-        if(island)box(shopGroup,x+.04,level-.082,z+d-.02,w-.08,.07,.045,mat(0x152d24));
-      }else box(shopGroup,x+w-.025,level-.082,z+.04,.045,.07,d-.08,mat(0x152d24));
+        box(shopGroup,x+.04,level-.082,z-.025,w-.08,.07,.045,mat(0x7cc39a));
+        if(island)box(shopGroup,x+.04,level-.082,z+d-.02,w-.08,.07,.045,mat(0x7cc39a));
+      }else box(shopGroup,x+w-.025,level-.082,z+.04,.045,.07,d-.08,mat(0x7cc39a));
     }
-    if(side){for(const zz of [z,z+d-.035])box(shopGroup,x,.17,zz,w,h-.17,.035,mat(0x263e30));}else for(const xx of [x,x+w-.035])box(shopGroup,xx,.17,z,.035,h-.17,d,mat(0x263e30));
+    if(side){for(const zz of [z,z+d-.035])box(shopGroup,x,.17,zz,w,h-.17,.035,mat(0xe2e0db));}else for(const xx of [x,x+w-.035])box(shopGroup,xx,.17,z,.035,h-.17,d,mat(0xe2e0db));
   }
   m.userData.equipId = id;
   interactables.push(m);
@@ -455,7 +455,7 @@ produce("veg", 2.2, [0xd94f3d, 0x6fb24a, 0xc79a52, 0xf0a33c]);
 produce("fruit", 4.5, [0xf5d547, 0xe2533b, 0x8fc94a, 0xf39c34]);
 // касса у входа справа
 equip("pos", 9.6, 0.9, 2.0, 1.0, 0.6, 0x7fb7a8);
-box(shopGroup, 10.3, 1.0, 1.15, 0.45, 0.32, 0.06, mat(0x1f2937));
+box(shopGroup, 10.3, 1.0, 1.15, 0.45, 0.32, 0.06, mat(0x9ca3af));
 box(shopGroup, 10.33, 1.03, 1.12, 0.39, 0.26, 0.02, mat(0x60a5fa));
 // подсобка
 equip("pick_tbl", 0.8, 8.4, 2.8, 0.92, 0.9, 0xd9c6a5);
@@ -485,11 +485,11 @@ function canvasPlane(cw, ch, pw, ph, opts = {}) {
 }
 function hang(p, x, y, z, ry) { p.mesh.position.set(x, y, z); p.mesh.rotation.y = ry; shopGroup.add(p.mesh); return p; }
 // Табло 1: куда уходят деньги (висит над центральным проходом, видно с улицы)
-const boardMoney = hang(canvasPlane(1200, 600, 2.4, 1.2), 6.25, 2.95, 7.42, Math.PI);
+const boardMoney = hang(canvasPlane(1200, 600, 3.0, 1.5), 6.25, 2.82, 7.42, Math.PI);
 // Табло 2: дешевле ли, чем в сети (левая стена)
-const boardChain = hang(canvasPlane(1200, 600, 3.4, 1.7), 0.17, 2.65, 4.4, Math.PI / 2);
+const boardChain = hang(canvasPlane(1200, 600, 2.8, 1.4), 0.17, 2.86, 4.4, Math.PI / 2);
 // Табло 3: первые месяцы и риски (правая стена)
-const boardStart = hang(canvasPlane(1200, 600, 3.4, 1.7), SW - 0.17, 2.65, 3.6, -Math.PI / 2);
+const boardStart = hang(canvasPlane(1200, 600, 2.8, 1.4), SW - 0.17, 2.86, 4.35, -Math.PI / 2);
 // вывеска и штендер на улице
 const sign = canvasPlane(1024, 200, 4.6, 0.9);
 sign.mesh.position.set(7, 3.2, -0.04); sign.mesh.rotation.y = Math.PI; W.add(sign.mesh);
@@ -598,13 +598,15 @@ function drawBoards(e) {
 const TAGS = [
   ["dairy", 2.85, 2.35, 6.7, Math.PI], ["meat", 8.3, 2.35, 6.7, Math.PI], ["deli_fr", 10.5, 2.35, 6.7, Math.PI],
   ["bread", 12.6, 1.95, 6.75, Math.PI], ["grocery", 3.6, 2.05, 3.35, Math.PI], ["drk_isl", 9.0, 2.05, 3.35, Math.PI],
-  ["house_sh", 0.8, 2.15, 4.4, Math.PI / 2], ["freezer1", .18, 2.1, 1.4, Math.PI], ["veg", SW - .21, 2.45, 3.2, -Math.PI / 2],
-  ["fruit", SW - .21, 2.45, 5.5, -Math.PI / 2],
+  ["house_sh", 0.8, 1.86, 2.95, Math.PI / 2], ["freezer1", .18, 2.1, 1.4, Math.PI], ["veg", SW - .21, 1.86, 2.75, -Math.PI / 2],
+  ["fruit", SW - .21, 1.86, 5.95, -Math.PI / 2],
 ];
 const tagMeshes = TAGS.map(([id, x, y, z, ry]) => {
-  const t = canvasPlane(520, 300, 0.85, 0.49, { double: true });
+  const t = canvasPlane(520, 300, 0.85, 0.49);
   t.mesh.position.set(x, y, z); t.mesh.rotation.y = ry;
   t.mesh.userData = { equipId: id, t };
+  const backSide = new THREE.Mesh(t.mesh.geometry, t.mesh.material); backSide.rotation.y = Math.PI;
+  backSide.userData = t.mesh.userData; t.mesh.add(backSide); interactables.push(backSide);
   shopGroup.add(t.mesh); interactables.push(t.mesh);
   return t.mesh;
 });
@@ -779,12 +781,12 @@ function selectProduct(id,focus=false){
  selectedOutline.setFromObject(mesh);selectedOutline.visible=true;shopping.select(id,!renderer.xr.isPresenting);drawSingleCard();updateSingleCardPosition();
 }
 function drawSingleCard(){if(!singleSelected||!shopping)return;const p=catalog.find(p=>p.id===singleSelected),v=shopping.getPrice(p),c=singleCard.ctx;singleButtons=[];
- const text=(s,x,y,size=28,color='#1d3d2c')=>{c.font=`${size}px sans-serif`;c.fillStyle=color;c.textAlign='left';c.fillText(s,x,y)};
+ const text=(s,x,y,size=28,color='#1d3d2c')=>{c.font=`bold ${size}px sans-serif`;c.fillStyle=color;c.textAlign='left';c.fillText(s,x,y)};
  c.fillStyle='#fffdf2';c.fillRect(0,0,900,1000);c.fillStyle='#21593d';c.fillRect(0,0,900,70);text('ЦЕПОЧКА ЦЕНЫ ОДНОГО ТОВАРА',24,46,29,'#fff');
  c.fillStyle='#1d3d2c';c.font='bold 33px sans-serif';wrapText(c,p.name,24,112,800,38);
  text(`Народный: ${money(v.ours)}`,24,218,40);text(`Сеть: ${money(v.chain)}`,500,218,30);
  const rows=[['Производителю',v.producer],['Посреднику',v.middle],['Доставка',v.delivery],['У порога магазина',v.landed],['Расходы магазина и налоги',v.expenses],['Все расходы',v.totalCost],['Наценка 5% сверху',v.profit]];
- rows.forEach(([label,value],i)=>{const y=278+i*57;if(i===3||i===5){c.fillStyle='#e3eddb';c.fillRect(16,y-34,868,53)}text(label,30,y,29);c.textAlign='right';c.fillStyle='#1d3d2c';c.fillText(money(value),865,y)});
+ rows.forEach(([label,value],i)=>{const y=278+i*57;if(i===3||i===5){c.fillStyle='#e3eddb';c.fillRect(16,y-34,868,53)}text(label,30,y,29);c.textAlign='right';c.fillStyle='#10291d';c.font='bold 31px sans-serif';c.fillText(money(value),865,y)});
  text(`${v.diff>=0?'Дешевле':'Дороже'} сети на ${money(Math.abs(v.diff))}`,24,704,31,v.diff>=0?'#26633d':'#a23535');
  const button=(label,x,y,w,act)=>{c.fillStyle='#22653e';c.fillRect(x,y,w,70);text(label,x+20,y+46,30,'#fff');singleButtons.push({x,y,w,h:70,act})};
  button('−',24,738,90,()=>shopping.change(p.id,-1));text(`${shopping.getCart()[p.id]||0} в корзине`,140,785,30);button('+ В корзину',470,738,300,()=>shopping.change(p.id,1));button('×',790,738,86,()=>shopping.closeProduct());
@@ -794,8 +796,8 @@ function pressSingleCard(uv){const x=uv.x*900,y=(1-uv.y)*1000;singleButtons.find
 const singleAnchor=new THREE.Vector3();
 function updateSingleCardPosition(){
  if(!singleSelected||!shopping)return;const mesh=productDisplays.byId.get(singleSelected);mesh.getWorldPosition(singleAnchor);singleAnchor.y+=mesh.userData.height*.5*W.scale.y+.035;selectedOutline.setFromObject(mesh);
- if(renderer.xr.isPresenting){singleCard.mesh.visible=true;singleCard.mesh.position.copy(singleAnchor);singleCard.mesh.position.y+=.46;singleCard.mesh.lookAt(camera.getWorldPosition(new THREE.Vector3()));}
- else{singleCard.mesh.visible=false;const point=singleAnchor.clone().project(camera),rect=renderer.domElement.getBoundingClientRect();shopping.position(rect.left+(point.x+1)*rect.width/2,rect.top+(1-point.y)*rect.height/2,point.z>=-1&&point.z<=1&&Math.abs(point.x)<1.3&&Math.abs(point.y)<1.3);}
+ if(renderer.xr.isPresenting){const hand=controllers.find(c=>c.userData.handedness==='right')||controllers[0];if(singleCard.mesh.parent!==hand){hand.add(singleCard.mesh);singleCard.mesh.position.set(0,.2,-.08);singleCard.mesh.rotation.set(-.55,0,0);singleCard.mesh.scale.setScalar(.5);}singleCard.mesh.visible=true;}
+ else{if(singleCard.mesh.parent!==scene){scene.add(singleCard.mesh);singleCard.mesh.scale.setScalar(1);}singleCard.mesh.visible=false;const point=singleAnchor.clone().project(camera),rect=renderer.domElement.getBoundingClientRect();shopping.position(rect.left+(point.x+1)*rect.width/2,rect.top+(1-point.y)*rect.height/2,point.z>=-1&&point.z<=1&&Math.abs(point.x)<1.3&&Math.abs(point.y)<1.3);}
 }
 
 // ============================================================================
@@ -1106,6 +1108,27 @@ function enterAt(local) {
 }
 
 const controllers = [];
+// --- МАРКЕР: X — включить/выключить, левый курок — рисовать, Y — стереть последнюю линию, нажатие левого стика — цвет
+const PEN_COLORS=[0xe11d48,0x2563eb,0x16a34a,0xf59e0b,0x111827];
+const penInk=new THREE.InstancedMesh(new THREE.CylinderGeometry(.004,.004,1,6,1,true).rotateX(Math.PI/2).translate(0,0,.5),new THREE.MeshBasicMaterial({color:0xffffff}),40000);
+penInk.count=0;penInk.frustumCulled=false;penInk.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(penInk);
+const penDots=new THREE.InstancedMesh(new THREE.SphereGeometry(.004,6,4),new THREE.MeshBasicMaterial({color:0xffffff}),40000);
+penDots.count=0;penDots.frustumCulled=false;scene.add(penDots);
+const pen={on:false,color:0,drawing:false,last:null,strokes:[]};
+const penTipMesh=new THREE.Mesh(new THREE.ConeGeometry(.012,.07,10).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:PEN_COLORS[0]}));penTipMesh.position.z=-.06;penTipMesh.visible=false;
+const _pm=new THREE.Matrix4(),_pq=new THREE.Quaternion(),_pc=new THREE.Color(),_pz=new THREE.Vector3(0,0,1);
+function penTip(ctrl){return penTipMesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,0,-.035).applyQuaternion(ctrl.getWorldQuaternion(new THREE.Quaternion())));}
+function penAdd(a,b){
+  const i=penInk.count;if(i>=40000)return;const d=b.clone().sub(a),len=d.length();
+  _pq.setFromUnitVectors(_pz,d.normalize());_pm.compose(a,_pq,new THREE.Vector3(1,1,len));penInk.setMatrixAt(i,_pm);
+  _pc.setHex(PEN_COLORS[pen.color]);penInk.setColorAt(i,_pc);penInk.count=i+1;penInk.instanceMatrix.needsUpdate=true;penInk.instanceColor.needsUpdate=true;
+  _pm.makeTranslation(b.x,b.y,b.z);penDots.setMatrixAt(penDots.count,_pm);penDots.setColorAt(penDots.count,_pc);penDots.count++;penDots.instanceMatrix.needsUpdate=true;penDots.instanceColor.needsUpdate=true;
+}
+function penStart(ctrl){const p=penTip(ctrl);pen.drawing=true;pen.last=p;pen.strokes.push([penInk.count,penDots.count]);penAdd(p,p.clone().add(new THREE.Vector3(0,0,.0005)));}
+function penMove(ctrl){if(!pen.drawing)return;const p=penTip(ctrl);if(p.distanceTo(pen.last)>.006){penAdd(pen.last,p);pen.last=p;}}
+function penUndo(){const s=pen.strokes.pop();if(!s)return;penInk.count=s[0];penDots.count=s[1];}
+function penToggle(ctrl){pen.on=!pen.on;pen.drawing=false;penTipMesh.visible=pen.on;if(pen.on&&penTipMesh.parent!==ctrl)ctrl.add(penTipMesh);ctrl.userData.ray.visible=!pen.on;}
+function penNextColor(){pen.color=(pen.color+1)%PEN_COLORS.length;penTipMesh.material.color.setHex(PEN_COLORS[pen.color]);}
 const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
 for (let i = 0; i < 2; i++) {
   const ctrl = renderer.xr.getController(i);
@@ -1116,9 +1139,11 @@ for (let i = 0; i < 2; i++) {
   ctrl.addEventListener("connected", e => { ctrl.userData.handedness = e.data.handedness; });
   ctrl.addEventListener("selectstart", () => {
     if (!renderer.xr.isPresenting) return;
+    if (pen.on && ctrl.userData.handedness === "left") { penStart(ctrl); return; }
     setRayFrom(ctrl);
     handlePick(raycaster.intersectObjects(pickTargets(), false), ctrl);
   });
+  ctrl.addEventListener("selectend", () => { if (ctrl.userData.handedness === "left") pen.drawing = false; });
   ctrl.addEventListener("squeezestart", () => { vrCard.mesh.visible = false; shopVR.mesh.visible=false;shopping?.closeProduct(); });
   cameraRig.add(ctrl); controllers.push(ctrl);
 }
@@ -1198,12 +1223,19 @@ renderer.setAnimationLoop(() => {
       const st = ctrl.userData;
       // A / X — макет ↔ полный размер
       const pressed = !!(gp.buttons[4] && gp.buttons[4].pressed);
-      if (pressed && !st.btnPrev) setWorldScale(W.scale.x > 0.5 ? 0.06 : 1, pointAhead(W.scale.x > 0.5 ? 0.9 : 0.3));
+      const isLeft = src.handedness === "left";
+      // A — макет ↔ полный размер; X — маркер вкл/выкл
+      if (pressed && !st.btnPrev) { if (isLeft && ctrl.getWorldPosition) penToggle(ctrl); else setWorldScale(W.scale.x > 0.5 ? 0.06 : 1, pointAhead(W.scale.x > 0.5 ? 0.9 : 0.3)); }
       st.btnPrev = pressed;
-      // B / Y — вернуть магазин в полный размер и встать на улице лицом к входу
+      // B — вернуть магазин и встать на улице; Y — с маркером стирает последнюю линию
       const back = !!(gp.buttons[5] && gp.buttons[5].pressed);
-      if (back && !st.backPrev) resetWorld();
+      if (back && !st.backPrev) { if (isLeft && pen.on) penUndo(); else resetWorld(); }
       st.backPrev = back;
+      // нажатие левого стика при маркере — сменить цвет
+      const stickBtn = !!(gp.buttons[3] && gp.buttons[3].pressed);
+      if (isLeft && pen.on && stickBtn && !st.stickPrev) penNextColor();
+      st.stickPrev = stickBtn;
+      if (isLeft && pen.on && ctrl.getWorldPosition) penMove(ctrl);
       // Боковая кнопка (grip) зажата — тянем магазин рукой
       const grip = !!(gp.buttons[1] && gp.buttons[1].pressed);
       if (grip && ctrl.getWorldPosition) {
