@@ -27,7 +27,7 @@ class MainActivity : Activity() {
 
     private fun launch() {
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url + "?v=" + System.currentTimeMillis())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
             android.widget.Toast.makeText(this, url, android.widget.Toast.LENGTH_LONG).show()
         }
