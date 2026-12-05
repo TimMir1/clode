@@ -514,7 +514,7 @@ function title(c, w, text, color = "#0f766e") {
   c.fillStyle = "#ffffff"; c.font = "bold 84px sans-serif"; c.textAlign = "center";
   c.fillText("НАРОДНЫЙ МАГАЗИН", 512, 110);
   c.fillStyle = "#ccfbf1"; c.font = "bold 40px sans-serif";
-  c.fillText("Цена без секретов", 512, 170);
+  c.fillText("Цена без секретов · версия 3.3", 512, 170);
   sign.tex.needsUpdate = true;
 })();
 
