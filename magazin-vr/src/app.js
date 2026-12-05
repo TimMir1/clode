@@ -485,11 +485,11 @@ function canvasPlane(cw, ch, pw, ph, opts = {}) {
 }
 function hang(p, x, y, z, ry) { p.mesh.position.set(x, y, z); p.mesh.rotation.y = ry; shopGroup.add(p.mesh); return p; }
 // Табло 1: куда уходят деньги (висит над центральным проходом, видно с улицы)
-const boardMoney = hang(canvasPlane(1200, 600, 3.0, 1.5), 6.25, 2.82, 7.42, Math.PI);
+const boardMoney = hang(canvasPlane(1200, 600, 3.0, 1.5), 6.25, 2.82, 7.2, Math.PI);
 // Табло 2: дешевле ли, чем в сети (левая стена)
-const boardChain = hang(canvasPlane(1200, 600, 2.8, 1.4), 0.17, 2.86, 4.4, Math.PI / 2);
+const boardChain = hang(canvasPlane(1200, 600, 2.8, 1.4), 0.42, 2.86, 4.4, Math.PI / 2);
 // Табло 3: первые месяцы и риски (правая стена)
-const boardStart = hang(canvasPlane(1200, 600, 2.8, 1.4), SW - 0.17, 2.86, 4.35, -Math.PI / 2);
+const boardStart = hang(canvasPlane(1200, 600, 2.8, 1.4), SW - 0.42, 2.86, 4.35, -Math.PI / 2);
 // вывеска и штендер на улице
 const sign = canvasPlane(1024, 200, 4.6, 0.9);
 sign.mesh.position.set(7, 3.2, -0.04); sign.mesh.rotation.y = Math.PI; W.add(sign.mesh);
@@ -514,7 +514,7 @@ function title(c, w, text, color = "#0f766e") {
   c.fillStyle = "#ffffff"; c.font = "bold 84px sans-serif"; c.textAlign = "center";
   c.fillText("НАРОДНЫЙ МАГАЗИН", 512, 110);
   c.fillStyle = "#ccfbf1"; c.font = "bold 40px sans-serif";
-  c.fillText("Цена без секретов · версия 3.4", 512, 170);
+  c.fillText("Цена без секретов · версия 3.5", 512, 170);
   sign.tex.needsUpdate = true;
 })();
 
@@ -750,7 +750,7 @@ singleCard.mesh.visible=false;singleCard.mesh.userData.singleCard=true;singleCar
 let singleSelected=null,singleButtons=[];
 function selectProduct(id,focus=false){
  const mesh=productDisplays.byId.get(id);if(!mesh||!shopping)return;
- singleSelected=id;shopVR.mesh.visible=false;vrCard.mesh.visible=false;
+ if(singleSelected!==id)penClearCard();singleSelected=id;shopVR.mesh.visible=false;vrCard.mesh.visible=false;
  if(focus&&!renderer.xr.isPresenting){
   setCamMode('walk');scene.updateMatrixWorld(true);
   const p=mesh.getWorldPosition(new THREE.Vector3()),n=mesh.userData.normal.clone();if(n.y>.5)n.set(0,0,-1);
@@ -781,22 +781,27 @@ function selectProduct(id,focus=false){
  selectedOutline.setFromObject(mesh);selectedOutline.visible=true;shopping.select(id,!renderer.xr.isPresenting);drawSingleCard();updateSingleCardPosition();
 }
 function drawSingleCard(){if(!singleSelected||!shopping)return;const p=catalog.find(p=>p.id===singleSelected),v=shopping.getPrice(p),c=singleCard.ctx;singleButtons=[];
- const text=(s,x,y,size=28,color='#1d3d2c')=>{c.font=`bold ${size}px sans-serif`;c.fillStyle=color;c.textAlign='left';c.fillText(s,x,y)};
- c.fillStyle='#fffdf2';c.fillRect(0,0,900,1000);c.fillStyle='#21593d';c.fillRect(0,0,900,70);text('ЦЕПОЧКА ЦЕНЫ ОДНОГО ТОВАРА',24,46,29,'#fff');
- c.fillStyle='#1d3d2c';c.font='bold 33px sans-serif';wrapText(c,p.name,24,112,800,38);
- text(`Народный: ${money(v.ours)}`,24,218,40);text(`Сеть: ${money(v.chain)}`,500,218,30);
- const rows=[['Производителю',v.producer],['Посреднику',v.middle],['Доставка',v.delivery],['У порога магазина',v.landed],['Расходы магазина и налоги',v.expenses],['Все расходы',v.totalCost],['Наценка 5% сверху',v.profit]];
- rows.forEach(([label,value],i)=>{const y=278+i*57;if(i===3||i===5){c.fillStyle='#e3eddb';c.fillRect(16,y-34,868,53)}text(label,30,y,29);c.textAlign='right';c.fillStyle='#10291d';c.font='bold 31px sans-serif';c.fillText(money(value),865,y)});
- text(`${v.diff>=0?'Дешевле':'Дороже'} сети на ${money(Math.abs(v.diff))}`,24,704,31,v.diff>=0?'#26633d':'#a23535');
- const button=(label,x,y,w,act)=>{c.fillStyle='#22653e';c.fillRect(x,y,w,70);text(label,x+20,y+46,30,'#fff');singleButtons.push({x,y,w,h:70,act})};
- button('−',24,738,90,()=>shopping.change(p.id,-1));text(`${shopping.getCart()[p.id]||0} в корзине`,140,785,30);button('+ В корзину',470,738,300,()=>shopping.change(p.id,1));button('×',790,738,86,()=>shopping.closeProduct());
- text(v.custom?'Ваши суммы поставщика':'План закупки, не котировка поставщика',24,855,27,'#856526');text('Итог = все расходы + 5% наценки',24,900,30);text('Сеть: каталог Москвы 1–7 декабря 2026',24,949,25,'#65705e');singleCard.tex.needsUpdate=true;
+ const T=(s,x,y,size,color='#14261c',align='left')=>{c.font=`bold ${size}px sans-serif`;c.fillStyle=color;c.textAlign=align;c.fillText(s,x,y)};
+ c.fillStyle='#ffffff';c.fillRect(0,0,900,1000);
+ c.fillStyle='#14532d';c.fillRect(0,0,900,132);c.font='bold 40px sans-serif';c.fillStyle='#fff';c.textAlign='left';wrapText(c,p.name,24,52,850,44);
+ const cheaper=v.diff>=0,pct=v.chain?Math.abs(v.diff)/v.chain*100:0;
+ c.fillStyle=cheaper?'#16a34a':'#dc2626';c.fillRect(16,146,868,150);
+ T(cheaper?`ЭКОНОМИЯ ${money(Math.abs(v.diff))}`:`ДОРОЖЕ НА ${money(Math.abs(v.diff))}`,450,215,58,'#fff','center');
+ T(`${cheaper?'дешевле':'дороже'} сети на ${pct.toFixed(0)}%  ·  у нас ${money(v.ours)}  ·  в сети ${money(v.chain)}`,450,270,27,'#fff','center');
+ const parts=[['Производителю',v.producer,'#2563eb'],['Посреднику',v.middle,'#9333ea'],['Доставка до магазина',v.delivery,'#ea580c'],['Работа магазина и налоги',v.expenses,'#dc2626'],['Наценка 5% (на новые магазины)',v.profit,'#16a34a']];
+ let x=24;const W0=852,sum=parts.reduce((a,q)=>a+q[1],0)||1;parts.forEach(([,val,col])=>{const w=W0*val/sum;c.fillStyle=col;c.fillRect(x,312,w,34);x+=w});
+ parts.forEach(([label,val,col],k)=>{const y=398+k*52;c.fillStyle=col;c.fillRect(24,y-26,26,26);T(label,64,y,31);T(money(val),876,y,33,col,'right')});
+ c.fillStyle='#14261c';c.fillRect(24,648,852,3);T('ЦЕНА У НАС',24,698,34);T(money(v.ours),876,698,40,'#14532d','right');
+ const button=(label,x,y,w,act,col='#15803d')=>{c.fillStyle=col;c.fillRect(x,y,w,74);T(label,x+w/2,y+50,32,'#fff','center');singleButtons.push({x,y,w,h:74,act})};
+ button('−',24,738,96,()=>shopping.change(p.id,-1),'#64748b');T(`${shopping.getCart()[p.id]||0} в тележке`,140,788,30);button('+ В ТЕЛЕЖКУ',430,738,340,()=>shopping.change(p.id,1));button('×',790,738,86,()=>shopping.closeProduct(),'#64748b');
+ T(v.custom?'Суммы поставщика — ваши':'Закупка — план, не цена поставщика',24,862,26,'#92400e');T('Сеть: каталог Москвы 1–7 декабря 2026',24,906,26,'#475569');T('Правой рукой с маркером можно писать прямо здесь',24,950,24,'#2563eb');
+ singleCard.tex.needsUpdate=true;
 }
 function pressSingleCard(uv){const x=uv.x*900,y=(1-uv.y)*1000;singleButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)?.act()}
 const singleAnchor=new THREE.Vector3();
 function updateSingleCardPosition(){
  if(!singleSelected||!shopping)return;const mesh=productDisplays.byId.get(singleSelected);mesh.getWorldPosition(singleAnchor);singleAnchor.y+=mesh.userData.height*.5*W.scale.y+.035;selectedOutline.setFromObject(mesh);
- if(renderer.xr.isPresenting){const hand=controllers.find(c=>c.userData.handedness==='right')||controllers[0];if(singleCard.mesh.parent!==hand){hand.add(singleCard.mesh);singleCard.mesh.position.set(0,.2,-.08);singleCard.mesh.rotation.set(-.55,0,0);singleCard.mesh.scale.setScalar(.5);}singleCard.mesh.visible=true;}
+ if(renderer.xr.isPresenting){const hand=controllers.find(c=>c.userData.handedness==='left')||controllers[0];if(singleCard.mesh.parent!==hand){hand.add(singleCard.mesh);singleCard.mesh.position.set(0,.2,-.08);singleCard.mesh.rotation.set(-.55,0,0);singleCard.mesh.scale.setScalar(.5);}singleCard.mesh.visible=true;}
  else{if(singleCard.mesh.parent!==scene){scene.add(singleCard.mesh);singleCard.mesh.scale.setScalar(1);}singleCard.mesh.visible=false;const point=singleAnchor.clone().project(camera),rect=renderer.domElement.getBoundingClientRect();shopping.position(rect.left+(point.x+1)*rect.width/2,rect.top+(1-point.y)*rect.height/2,point.z>=-1&&point.z<=1&&Math.abs(point.x)<1.3&&Math.abs(point.y)<1.3);}
 }
 
@@ -1024,7 +1029,7 @@ document.querySelectorAll("#movePad button").forEach(b => {
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, off));
 });
 
-const pickList = () => [...productDisplays.meshes, ...(singleCard.mesh.visible?[singleCard.mesh]:[]), ...interactables, ...wallMeshes, ...floorMeshes, ...(shopVR.mesh.visible ? [shopVR.mesh] : [])];
+const pickList = () => [...cartParts, ...productDisplays.meshes, ...(singleCard.mesh.visible?[singleCard.mesh]:[]), ...interactables, ...wallMeshes, ...floorMeshes, ...(shopVR.mesh.visible ? [shopVR.mesh] : [])];
 function pickTargets() { return pickList().filter(o => o.visible !== false && (!o.parent || o.parent.visible !== false)); }
 
 function handlePick(hits, ctrl) {
@@ -1032,6 +1037,7 @@ function handlePick(hits, ctrl) {
   if (!hit) return;
   const o = hit.object;
   if(o.userData.singleCard&&hit.uv){pressSingleCard(hit.uv);return;}
+  if(o.userData.cart){cartPick(hit);return;}
   if(o.userData.productId){selectProduct(o.userData.productId,false);return;}
   if(o.userData.shop && hit.uv){pressShopVR(hit.uv);return;}
   if (o.userData.panel && hit.uv) { pressPanel(hit.uv); return; }
@@ -1117,16 +1123,20 @@ penDots.count=0;penDots.frustumCulled=false;scene.add(penDots);
 const pen={on:false,color:0,drawing:false,last:null,strokes:[]};
 const penTipMesh=new THREE.Mesh(new THREE.ConeGeometry(.012,.07,10).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:PEN_COLORS[0]}));penTipMesh.position.z=-.06;penTipMesh.visible=false;
 const _pm=new THREE.Matrix4(),_pq=new THREE.Quaternion(),_pc=new THREE.Color(),_pz=new THREE.Vector3(0,0,1);
+const cardInk=new THREE.InstancedMesh(penInk.geometry,new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}),6000);cardInk.count=0;cardInk.frustumCulled=false;cardInk.renderOrder=30;cardInk.scale.setScalar(2);cardInk.position.z=.004;
+function penClearCard(){pen.strokes=pen.strokes.filter(s=>s[2]!==cardInk);cardInk.count=0;}
+function nearCard(p){if(!singleCard.mesh.visible)return false;if(cardInk.parent!==singleCard.mesh)singleCard.mesh.add(cardInk);const l=singleCard.mesh.worldToLocal(p.clone());return Math.abs(l.z)<.08&&Math.abs(l.x)<.4&&Math.abs(l.y)<.44;}
 function penTip(ctrl){return penTipMesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,0,-.035).applyQuaternion(ctrl.getWorldQuaternion(new THREE.Quaternion())));}
 function penAdd(a,b){
+  if(pen.target===cardInk){const la=cardInk.worldToLocal(a.clone()),lb=cardInk.worldToLocal(b.clone());la.z=lb.z=0;const i=cardInk.count;if(i>=6000)return;const d=lb.clone().sub(la),len=Math.max(d.length(),.002);_pq.setFromUnitVectors(_pz,d.lengthSq()>1e-10?d.normalize():new THREE.Vector3(1,0,0));_pm.compose(la,_pq,new THREE.Vector3(1,1,len));cardInk.setMatrixAt(i,_pm);_pc.setHex(PEN_COLORS[pen.color]);cardInk.setColorAt(i,_pc);cardInk.count=i+1;cardInk.instanceMatrix.needsUpdate=true;cardInk.instanceColor.needsUpdate=true;return;}
   const i=penInk.count;if(i>=40000)return;const d=b.clone().sub(a),len=d.length();
   _pq.setFromUnitVectors(_pz,d.normalize());_pm.compose(a,_pq,new THREE.Vector3(1,1,len));penInk.setMatrixAt(i,_pm);
   _pc.setHex(PEN_COLORS[pen.color]);penInk.setColorAt(i,_pc);penInk.count=i+1;penInk.instanceMatrix.needsUpdate=true;penInk.instanceColor.needsUpdate=true;
   _pm.makeTranslation(b.x,b.y,b.z);penDots.setMatrixAt(penDots.count,_pm);penDots.setColorAt(penDots.count,_pc);penDots.count++;penDots.instanceMatrix.needsUpdate=true;penDots.instanceColor.needsUpdate=true;
 }
-function penStart(ctrl){const p=penTip(ctrl);pen.drawing=true;pen.last=p;pen.strokes.push([penInk.count,penDots.count]);penAdd(p,p.clone().add(new THREE.Vector3(0,0,.0005)));}
+function penStart(ctrl){const p=penTip(ctrl);pen.drawing=true;pen.last=p;pen.target=nearCard(p)?cardInk:penInk;pen.strokes.push(pen.target===cardInk?[cardInk.count,0,cardInk]:[penInk.count,penDots.count,penInk]);penAdd(p,p.clone().add(new THREE.Vector3(0,0,.0005)));}
 function penMove(ctrl){if(!pen.drawing)return;const p=penTip(ctrl);if(p.distanceTo(pen.last)>.006){penAdd(pen.last,p);pen.last=p;}}
-function penUndo(){const s=pen.strokes.pop();if(!s)return;penInk.count=s[0];penDots.count=s[1];}
+function penUndo(){const s=pen.strokes.pop();if(!s)return;if(s[2]===cardInk)cardInk.count=s[0];else{penInk.count=s[0];penDots.count=s[1];}}
 function penToggle(ctrl){pen.on=!pen.on;pen.drawing=false;penTipMesh.visible=pen.on;if(pen.on&&penTipMesh.parent!==ctrl)ctrl.add(penTipMesh);ctrl.userData.ray.visible=!pen.on;}
 function penNextColor(){pen.color=(pen.color+1)%PEN_COLORS.length;penTipMesh.material.color.setHex(PEN_COLORS[pen.color]);}
 const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
@@ -1139,11 +1149,11 @@ for (let i = 0; i < 2; i++) {
   ctrl.addEventListener("connected", e => { ctrl.userData.handedness = e.data.handedness; });
   ctrl.addEventListener("selectstart", () => {
     if (!renderer.xr.isPresenting) return;
-    if (pen.on && ctrl.userData.handedness === "left") { penStart(ctrl); return; }
+    if (pen.on && ctrl.userData.handedness === "right") { penStart(ctrl); return; }
     setRayFrom(ctrl);
     handlePick(raycaster.intersectObjects(pickTargets(), false), ctrl);
   });
-  ctrl.addEventListener("selectend", () => { if (ctrl.userData.handedness === "left") pen.drawing = false; });
+  ctrl.addEventListener("selectend", () => { if (ctrl.userData.handedness === "right") pen.drawing = false; });
   ctrl.addEventListener("squeezestart", () => { vrCard.mesh.visible = false; shopVR.mesh.visible=false;shopping?.closeProduct(); });
   cameraRig.add(ctrl); controllers.push(ctrl);
 }
@@ -1213,6 +1223,7 @@ const clock = new THREE.Clock();
 const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
+  cartTick(dt);
   if (renderer.xr.isPresenting) {
     const session = renderer.xr.getSession();
     for (const src of (session ? session.inputSources : [])) {
@@ -1223,19 +1234,19 @@ renderer.setAnimationLoop(() => {
       const st = ctrl.userData;
       // A / X — макет ↔ полный размер
       const pressed = !!(gp.buttons[4] && gp.buttons[4].pressed);
-      const isLeft = src.handedness === "left";
+      const isLeft = src.handedness === "left", isRight = src.handedness === "right";
       // A — макет ↔ полный размер; X — маркер вкл/выкл
-      if (pressed && !st.btnPrev) { if (isLeft && ctrl.getWorldPosition) penToggle(ctrl); else setWorldScale(W.scale.x > 0.5 ? 0.06 : 1, pointAhead(W.scale.x > 0.5 ? 0.9 : 0.3)); }
+      if (pressed && !st.btnPrev) { if (isRight && ctrl.getWorldPosition) penToggle(ctrl); else setWorldScale(W.scale.x > 0.5 ? 0.06 : 1, pointAhead(W.scale.x > 0.5 ? 0.9 : 0.3)); }
       st.btnPrev = pressed;
       // B — вернуть магазин и встать на улице; Y — с маркером стирает последнюю линию
       const back = !!(gp.buttons[5] && gp.buttons[5].pressed);
-      if (back && !st.backPrev) { if (isLeft && pen.on) penUndo(); else resetWorld(); }
+      if (back && !st.backPrev) { if (isRight && pen.on) penUndo(); else resetWorld(); }
       st.backPrev = back;
       // нажатие левого стика при маркере — сменить цвет
       const stickBtn = !!(gp.buttons[3] && gp.buttons[3].pressed);
-      if (isLeft && pen.on && stickBtn && !st.stickPrev) penNextColor();
+      if (isRight && pen.on && stickBtn && !st.stickPrev) penNextColor();
       st.stickPrev = stickBtn;
-      if (isLeft && pen.on && ctrl.getWorldPosition) penMove(ctrl);
+      if (isRight && pen.on && ctrl.getWorldPosition) penMove(ctrl);
       // Боковая кнопка (grip) зажата — тянем магазин рукой
       const grip = !!(gp.buttons[1] && gp.buttons[1].pressed);
       if (grip && ctrl.getWorldPosition) {
@@ -1338,7 +1349,7 @@ document.getElementById("btnCloseModal").addEventListener("click", () => documen
 S.selectedObjId = "dairy";
 refreshUI();
 setCamMode("walk");
-shopping = createShopping({getMarkup:()=>Math.max(0,(eco.fixedTotal+eco.varCost+eco.tax)/eco.C),onSelect:selectProduct,onCloseProduct:()=>{singleSelected=null;singleCard.mesh.visible=false;selectedOutline.visible=false},onChange:()=>{updateBasketSummary();drawSingleCard();if(shopVR.mesh.visible)drawShopVR()}});
+shopping = createShopping({getMarkup:()=>Math.max(0,(eco.fixedTotal+eco.varCost+eco.tax)/eco.C),onSelect:selectProduct,onCloseProduct:()=>{singleSelected=null;singleCard.mesh.visible=false;selectedOutline.visible=false},onChange:()=>{updateBasketSummary();updateCart3D();drawSingleCard();if(shopVR.mesh.visible)drawShopVR()}});
 const settingsButton=document.createElement('button');settingsButton.className='btn';settingsButton.textContent='Расходы';settingsButton.onclick=()=>{document.querySelector('.layout').classList.toggle('show-economy');onResize()};document.querySelector('.cam-bar').appendChild(settingsButton);
 updateBasketSummary();
 function updateBasketSummary(){
@@ -1352,4 +1363,39 @@ function updateBasketSummary(){
  document.getElementById('heroSaveBig').textContent=t.count?`${d>=0?'Экономия':'Переплата'} ${money(Math.abs(d))}`:'Все расходы + 5%';
  document.getElementById('heroSaveSub').textContent=t.count?`Ваша корзина: Народный ${money(t.ours)}, сеть ${money(t.chain)}. Закупка по плану; все расходы + 5%.`:'Нажмите на отдельный товар. Над ним появится цепочка цены: все расходы и 5% сверху.';
 }
+// --- ТЕЛЕЖКА: курок по тележке — взять/оставить; экран на ручке — сумма и экономия, курок по экрану — список покупок
+const cart3d=new THREE.Group(),cartParts=[];scene.add(cart3d);
+{const metal=mat(0xcbd5e1,{m:.6,r:.3}),blue=mat(0x2563eb),add=(g,x,y,z,w,h,d,m,pick=true)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.userData.cart=true;cart3d.add(b);if(pick)cartParts.push(b);return b};
+ add(0,.42,0,.52,.03,.78,metal);add(-.26,.62,0,.02,.4,.78,metal);add(.26,.62,0,.02,.4,.78,metal);add(0,.62,-.39,.52,.4,.02,metal);add(0,.62,.39,.52,.4,.02,metal);
+ add(0,.83,.39,.54,.03,.03,metal);add(0,.83,-.39,.54,.03,.03,metal);
+ for(const x of[-.22,.22])for(const z of[-.32,.32]){add(x,.24,z,.03,.36,.03,metal,false);const w=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.04,12).rotateZ(Math.PI/2),mat(0x334155));w.position.set(x,.05,z);cart3d.add(w);}
+ add(0,1.0,.5,.56,.04,.04,blue);add(-.27,.92,.46,.03,.18,.03,blue);add(.27,.92,.46,.03,.18,.03,blue);}
+const cartScreen=canvasPlane(600,300,.5,.25);cartScreen.mesh.position.set(0,1.16,.5);cartScreen.mesh.rotation.x=-.35;cartScreen.mesh.userData.cart=true;cartScreen.mesh.userData.cartScreen=true;cart3d.add(cartScreen.mesh);cartParts.push(cartScreen.mesh);
+const cartItems=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.09,.1),new THREE.MeshStandardMaterial({color:0xffffff}),60);cartItems.count=0;cart3d.add(cartItems);
+const CART_COLS=[0xe63946,0xf4a261,0x2a9d8f,0xe9c46a,0x457b9d,0x8ecae6,0xffb703,0x90be6d,0xf28482];
+const cartState={held:false};cart3d.position.set(5.4,0,1.0);cart3d.rotation.y=Math.PI;
+function cartTotals(){const cart=shopping?shopping.getCart():{};let n=0,ours=0,chain=0;for(const p of catalog){const q=cart[p.id]||0;if(!q)continue;const v=shopping.getPrice(p);n+=q;ours+=v.ours*q;chain+=v.chain*q;}return{n,ours,chain}}
+function updateCart3D(){
+ const t=cartTotals(),c=cartScreen.ctx,save=t.chain-t.ours;
+ c.fillStyle='#fff';c.fillRect(0,0,600,300);c.fillStyle='#14532d';c.fillRect(0,0,600,64);c.textAlign='center';c.fillStyle='#fff';c.font='bold 32px sans-serif';c.fillText(`ТЕЛЕЖКА · ${t.n} шт.`,300,44);
+ c.fillStyle='#14261c';c.font='bold 46px sans-serif';c.fillText(money(t.ours),300,128);
+ c.fillStyle=save>=0?'#16a34a':'#dc2626';c.fillRect(20,150,560,78);c.fillStyle='#fff';c.font='bold 36px sans-serif';c.fillText(t.n?(save>=0?`ЭКОНОМИЯ ${money(save)}`:`ДОРОЖЕ НА ${money(-save)}`):'пока пусто',300,202);
+ c.fillStyle='#475569';c.font='bold 24px sans-serif';c.fillText(cartState.held?'курок сюда — список · по тележке — оставить':'курок по тележке — взять',300,270);cartScreen.tex.needsUpdate=true;
+ const cart=shopping?shopping.getCart():{};let k=0;const m=new THREE.Matrix4(),col=new THREE.Color();
+ catalog.forEach((p,pi)=>{for(let q=0;q<(cart[p.id]||0)&&k<60;q++,k++){const row=Math.floor(k/9),cell=k%9;m.makeTranslation(-.16+(cell%3)*.16,.48+row*.1,-.25+Math.floor(cell/3)*.24);cartItems.setMatrixAt(k,m);col.setHex(CART_COLS[pi%CART_COLS.length]);cartItems.setColorAt(k,col)}});
+ cartItems.count=k;cartItems.instanceMatrix.needsUpdate=true;if(cartItems.instanceColor)cartItems.instanceColor.needsUpdate=true;
+}
+function cartPick(hit){
+ if(hit.object.userData.cartScreen&&cartState.held){if(renderer.xr.isPresenting){drawShopVR();placeShopVR(hit.point);}else document.getElementById('openShop')?.click();return;}
+ cartState.held=!cartState.held;updateCart3D();
+}
+const _ch=new THREE.Vector3(),_cf=new THREE.Vector3();
+function cartTick(dt){
+ cart3d.visible=W.scale.x>.95;if(!cartState.held||!cart3d.visible)return;
+ camera.getWorldPosition(_ch);camera.getWorldDirection(_cf);_cf.y=0;if(_cf.lengthSq()<1e-6)return;_cf.normalize();
+ const tx=_ch.x+_cf.x*.85,tz=_ch.z+_cf.z*.85,k=Math.min(1,dt*6);
+ cart3d.position.x+=(tx-cart3d.position.x)*k;cart3d.position.z+=(tz-cart3d.position.z)*k;cart3d.position.y=0;
+ const ty=Math.atan2(-_cf.x,-_cf.z);let d=ty-cart3d.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));cart3d.rotation.y+=d*k;
+}
+updateCart3D();
 window.__magazin = { raycaster, productDisplays, selectProduct, singleCard, pressSingleCard, pickTargets, handlePick, camera, shopping, renderer, scene, shopVR, drawShopVR, pressShopVR, S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };
