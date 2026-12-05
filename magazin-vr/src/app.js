@@ -514,7 +514,7 @@ function title(c, w, text, color = "#0f766e") {
   c.fillStyle = "#ffffff"; c.font = "bold 84px sans-serif"; c.textAlign = "center";
   c.fillText("НАРОДНЫЙ МАГАЗИН", 512, 110);
   c.fillStyle = "#ccfbf1"; c.font = "bold 40px sans-serif";
-  c.fillText("Цена без секретов · версия 3.5", 512, 170);
+  c.fillText("Цена без секретов · версия 3.6", 512, 170);
   sign.tex.needsUpdate = true;
 })();
 
@@ -794,7 +794,7 @@ function drawSingleCard(){if(!singleSelected||!shopping)return;const p=catalog.f
  c.fillStyle='#14261c';c.fillRect(24,648,852,3);T('ЦЕНА У НАС',24,698,34);T(money(v.ours),876,698,40,'#14532d','right');
  const button=(label,x,y,w,act,col='#15803d')=>{c.fillStyle=col;c.fillRect(x,y,w,74);T(label,x+w/2,y+50,32,'#fff','center');singleButtons.push({x,y,w,h:74,act})};
  button('−',24,738,96,()=>shopping.change(p.id,-1),'#64748b');T(`${shopping.getCart()[p.id]||0} в тележке`,140,788,30);button('+ В ТЕЛЕЖКУ',430,738,340,()=>shopping.change(p.id,1));button('×',790,738,86,()=>shopping.closeProduct(),'#64748b');
- T(v.custom?'Суммы поставщика — ваши':'Закупка — план, не цена поставщика',24,862,26,'#92400e');T('Сеть: каталог Москвы 1–7 декабря 2026',24,906,26,'#475569');T('Правой рукой с маркером можно писать прямо здесь',24,950,24,'#2563eb');
+ T(v.custom?'Суммы поставщика — ваши':'Закупка — план, не цена поставщика',24,862,26,'#92400e');T('Сеть: каталог Москвы 1–7 декабря 2026',24,906,26,'#475569');T('Маркер: A, потом наведи правый луч сюда и держи курок',24,950,24,'#2563eb');
  singleCard.tex.needsUpdate=true;
 }
 function pressSingleCard(uv){const x=uv.x*900,y=(1-uv.y)*1000;singleButtons.find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)?.act()}
@@ -1029,7 +1029,7 @@ document.querySelectorAll("#movePad button").forEach(b => {
   ["pointerup", "pointerleave", "pointercancel"].forEach(ev => b.addEventListener(ev, off));
 });
 
-const pickList = () => [...cartParts, ...productDisplays.meshes, ...(singleCard.mesh.visible?[singleCard.mesh]:[]), ...interactables, ...wallMeshes, ...floorMeshes, ...(shopVR.mesh.visible ? [shopVR.mesh] : [])];
+const pickList = () => [...(cart3d.visible?cartParts:[]), ...productDisplays.meshes, ...(singleCard.mesh.visible?[singleCard.mesh]:[]), ...interactables, ...wallMeshes, ...floorMeshes, ...(shopVR.mesh.visible ? [shopVR.mesh] : [])];
 function pickTargets() { return pickList().filter(o => o.visible !== false && (!o.parent || o.parent.visible !== false)); }
 
 function handlePick(hits, ctrl) {
@@ -1123,7 +1123,7 @@ penDots.count=0;penDots.frustumCulled=false;scene.add(penDots);
 const pen={on:false,color:0,drawing:false,last:null,strokes:[]};
 const penTipMesh=new THREE.Mesh(new THREE.ConeGeometry(.012,.07,10).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:PEN_COLORS[0]}));penTipMesh.position.z=-.06;penTipMesh.visible=false;
 const _pm=new THREE.Matrix4(),_pq=new THREE.Quaternion(),_pc=new THREE.Color(),_pz=new THREE.Vector3(0,0,1);
-const cardInk=new THREE.InstancedMesh(penInk.geometry,new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}),6000);cardInk.count=0;cardInk.frustumCulled=false;cardInk.renderOrder=30;cardInk.scale.setScalar(2);cardInk.position.z=.004;
+const cardInk=new THREE.InstancedMesh(penInk.geometry,new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}),6000);cardInk.count=0;cardInk.frustumCulled=false;cardInk.renderOrder=30;cardInk.scale.set(2.6,2.6,1);cardInk.position.z=.004;
 function penClearCard(){pen.strokes=pen.strokes.filter(s=>s[2]!==cardInk);cardInk.count=0;}
 function nearCard(p){if(!singleCard.mesh.visible)return false;if(cardInk.parent!==singleCard.mesh)singleCard.mesh.add(cardInk);const l=singleCard.mesh.worldToLocal(p.clone());return Math.abs(l.z)<.08&&Math.abs(l.x)<.4&&Math.abs(l.y)<.44;}
 function penTip(ctrl){return penTipMesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,0,-.035).applyQuaternion(ctrl.getWorldQuaternion(new THREE.Quaternion())));}
@@ -1134,11 +1134,12 @@ function penAdd(a,b){
   _pc.setHex(PEN_COLORS[pen.color]);penInk.setColorAt(i,_pc);penInk.count=i+1;penInk.instanceMatrix.needsUpdate=true;penInk.instanceColor.needsUpdate=true;
   _pm.makeTranslation(b.x,b.y,b.z);penDots.setMatrixAt(penDots.count,_pm);penDots.setColorAt(penDots.count,_pc);penDots.count++;penDots.instanceMatrix.needsUpdate=true;penDots.instanceColor.needsUpdate=true;
 }
-function penStart(ctrl){const p=penTip(ctrl);pen.drawing=true;pen.last=p;pen.target=nearCard(p)?cardInk:penInk;pen.strokes.push(pen.target===cardInk?[cardInk.count,0,cardInk]:[penInk.count,penDots.count,penInk]);penAdd(p,p.clone().add(new THREE.Vector3(0,0,.0005)));}
-function penMove(ctrl){if(!pen.drawing)return;const p=penTip(ctrl);if(p.distanceTo(pen.last)>.006){penAdd(pen.last,p);pen.last=p;}}
+function cardHit(ctrl){if(!singleCard.mesh.visible)return null;if(cardInk.parent!==singleCard.mesh)singleCard.mesh.add(cardInk);setRayFrom(ctrl);return raycaster.intersectObject(singleCard.mesh,false)[0]||null;}
+function penStart(ctrl){const h=cardHit(ctrl);const p=h?h.point.clone():penTip(ctrl);pen.drawing=true;pen.last=p;pen.target=h?cardInk:penInk;pen.strokes.push(pen.target===cardInk?[cardInk.count,0,cardInk]:[penInk.count,penDots.count,penInk]);penAdd(p,p.clone().add(new THREE.Vector3(0,0,.0005)));}
+function penMove(ctrl){if(!pen.drawing)return;let p;if(pen.target===cardInk){const h=cardHit(ctrl);if(!h)return;p=h.point.clone();}else p=penTip(ctrl);if(p.distanceTo(pen.last)>.003){penAdd(pen.last,p);pen.last=p;}}
 function penUndo(){const s=pen.strokes.pop();if(!s)return;if(s[2]===cardInk)cardInk.count=s[0];else{penInk.count=s[0];penDots.count=s[1];}}
-function penToggle(ctrl){pen.on=!pen.on;pen.drawing=false;penTipMesh.visible=pen.on;if(pen.on&&penTipMesh.parent!==ctrl)ctrl.add(penTipMesh);ctrl.userData.ray.visible=!pen.on;}
-function penNextColor(){pen.color=(pen.color+1)%PEN_COLORS.length;penTipMesh.material.color.setHex(PEN_COLORS[pen.color]);}
+function penToggle(ctrl){pen.on=!pen.on;pen.drawing=false;penTipMesh.visible=pen.on;if(pen.on&&penTipMesh.parent!==ctrl)ctrl.add(penTipMesh);ctrl.userData.ray.material.color.setHex(pen.on?PEN_COLORS[pen.color]:0x0d9488);}
+function penNextColor(){pen.color=(pen.color+1)%PEN_COLORS.length;penTipMesh.material.color.setHex(PEN_COLORS[pen.color]);const r=controllers.find(c=>c.userData.handedness==='right');if(r)r.userData.ray.material.color.setHex(PEN_COLORS[pen.color]);}
 const rayGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
 for (let i = 0; i < 2; i++) {
   const ctrl = renderer.xr.getController(i);
@@ -1363,39 +1364,53 @@ function updateBasketSummary(){
  document.getElementById('heroSaveBig').textContent=t.count?`${d>=0?'Экономия':'Переплата'} ${money(Math.abs(d))}`:'Все расходы + 5%';
  document.getElementById('heroSaveSub').textContent=t.count?`Ваша корзина: Народный ${money(t.ours)}, сеть ${money(t.chain)}. Закупка по плану; все расходы + 5%.`:'Нажмите на отдельный товар. Над ним появится цепочка цены: все расходы и 5% сверху.';
 }
-// --- ТЕЛЕЖКА: курок по тележке — взять/оставить; экран на ручке — сумма и экономия, курок по экрану — список покупок
+// --- ТЕЛЕЖКА: курок по красной ручке — взять/оставить; курок по корзине — показать/спрятать сумму
 const cart3d=new THREE.Group(),cartParts=[];scene.add(cart3d);
-{const metal=mat(0xcbd5e1,{m:.6,r:.3}),blue=mat(0x2563eb),add=(g,x,y,z,w,h,d,m,pick=true)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.userData.cart=true;cart3d.add(b);if(pick)cartParts.push(b);return b};
- add(0,.42,0,.52,.03,.78,metal);add(-.26,.62,0,.02,.4,.78,metal);add(.26,.62,0,.02,.4,.78,metal);add(0,.62,-.39,.52,.4,.02,metal);add(0,.62,.39,.52,.4,.02,metal);
- add(0,.83,.39,.54,.03,.03,metal);add(0,.83,-.39,.54,.03,.03,metal);
- for(const x of[-.22,.22])for(const z of[-.32,.32]){add(x,.24,z,.03,.36,.03,metal,false);const w=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,.04,12).rotateZ(Math.PI/2),mat(0x334155));w.position.set(x,.05,z);cart3d.add(w);}
- add(0,1.0,.5,.56,.04,.04,blue);add(-.27,.92,.46,.03,.18,.03,blue);add(.27,.92,.46,.03,.18,.03,blue);}
-const cartScreen=canvasPlane(600,300,.5,.25);cartScreen.mesh.position.set(0,1.16,.5);cartScreen.mesh.rotation.x=-.35;cartScreen.mesh.userData.cart=true;cartScreen.mesh.userData.cartScreen=true;cart3d.add(cartScreen.mesh);cartParts.push(cartScreen.mesh);
-const cartItems=new THREE.InstancedMesh(new THREE.BoxGeometry(.13,.09,.1),new THREE.MeshStandardMaterial({color:0xffffff}),60);cartItems.count=0;cart3d.add(cartItems);
-const CART_COLS=[0xe63946,0xf4a261,0x2a9d8f,0xe9c46a,0x457b9d,0x8ecae6,0xffb703,0x90be6d,0xf28482];
-const cartState={held:false};cart3d.position.set(5.4,0,1.0);cart3d.rotation.y=Math.PI;
+const CW=.5,CL=.78,CY=.46,CH=.38;
+{const rods=[],rod=(x,y,z,w,h,d)=>rods.push(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion(),new THREE.Vector3(w,h,d))),t=.012;
+ for(let x=-CW/2;x<=CW/2+1e-6;x+=CW/8){rod(x,CY,0,t,t,CL);rod(x,CY+CH/2,-CL/2,t,CH,t);rod(x,CY+CH/2,CL/2,t,CH,t);}
+ for(let z=-CL/2;z<=CL/2+1e-6;z+=CL/12){rod(0,CY,z,CW,t,t);rod(-CW/2,CY+CH/2,z,t,CH,t);rod(CW/2,CY+CH/2,z,t,CH,t);}
+ for(const y of[CY+CH*.5,CY+CH]){rod(-CW/2,y,0,t*1.6,t*1.6,CL);rod(CW/2,y,0,t*1.6,t*1.6,CL);rod(0,y,-CL/2,CW,t*1.6,t*1.6);rod(0,y,CL/2,CW,t*1.6,t*1.6);}
+ for(const x of[-.2,.2]){rod(x,.1,0,.025,.025,CL+.1);}for(const x of[-.2,.2])for(const z of[-.36,.36])rod(x,.25,z,.022,.32,.022);
+ for(const x of[-.24,.24])rod(x,(CY+CH+1.0)/2,CL/2+.06,.022,1.0-CY-CH+.02,.022);
+ const wire=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),mat(0xd7dde3,{m:.75,r:.3}),rods.length);rods.forEach((m,k)=>wire.setMatrixAt(k,m));cart3d.add(wire);
+ for(const x of[-.2,.2])for(const z of[-.36,.36]){const w=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.035,14).rotateZ(Math.PI/2),mat(0x475569));w.position.set(x,.05,z);cart3d.add(w);}
+}
+const cartHandle=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,.56,12).rotateZ(Math.PI/2),mat(0xdc2626,{r:.4}));cartHandle.position.set(0,1.0,CL/2+.08);cartHandle.userData.cart='handle';cart3d.add(cartHandle);
+const handleHit=new THREE.Mesh(new THREE.BoxGeometry(.66,.14,.14),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));handleHit.position.copy(cartHandle.position);handleHit.userData.cart='handle';cart3d.add(handleHit);
+const basketHit=new THREE.Mesh(new THREE.BoxGeometry(CW+.04,CH+.04,CL+.04),new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));basketHit.position.set(0,CY+CH/2,0);basketHit.userData.cart='basket';cart3d.add(basketHit);
+cartParts.push(handleHit,basketHit);
+const cartGoods=new THREE.Group();cart3d.add(cartGoods);
+const cartPop=canvasPlane(700,360,.62,.32);cartPop.mesh.visible=false;cartPop.mesh.userData.cart='pop';cartPop.mesh.renderOrder=20;scene.add(cartPop.mesh);cartParts.push(cartPop.mesh);
+const cartState={held:false,popUntil:0};cart3d.position.set(5.4,0,1.0);cart3d.rotation.y=Math.PI;
 function cartTotals(){const cart=shopping?shopping.getCart():{};let n=0,ours=0,chain=0;for(const p of catalog){const q=cart[p.id]||0;if(!q)continue;const v=shopping.getPrice(p);n+=q;ours+=v.ours*q;chain+=v.chain*q;}return{n,ours,chain}}
+function drawCartPop(){const t=cartTotals(),c=cartPop.ctx,save=t.chain-t.ours;
+ c.fillStyle='#fff';c.fillRect(0,0,700,360);c.fillStyle='#14532d';c.fillRect(0,0,700,70);c.textAlign='center';c.fillStyle='#fff';c.font='bold 36px sans-serif';c.fillText(`В ТЕЛЕЖКЕ ${t.n} шт.`,350,48);
+ c.fillStyle='#14261c';c.font='bold 54px sans-serif';c.fillText(money(t.ours),350,140);c.fillStyle='#475569';c.font='bold 28px sans-serif';c.fillText(`в сети было бы ${money(t.chain)}`,350,184);
+ c.fillStyle=save>=0?'#16a34a':'#dc2626';c.fillRect(20,206,660,90);c.fillStyle='#fff';c.font='bold 46px sans-serif';c.fillText(t.n?(save>=0?`ЭКОНОМИЯ ${money(save)}`:`ДОРОЖЕ НА ${money(-save)}`):'тележка пустая',350,268);
+ c.fillStyle='#64748b';c.font='bold 22px sans-serif';c.fillText('курок по табличке — список покупок',350,334);cartPop.tex.needsUpdate=true;}
 function updateCart3D(){
- const t=cartTotals(),c=cartScreen.ctx,save=t.chain-t.ours;
- c.fillStyle='#fff';c.fillRect(0,0,600,300);c.fillStyle='#14532d';c.fillRect(0,0,600,64);c.textAlign='center';c.fillStyle='#fff';c.font='bold 32px sans-serif';c.fillText(`ТЕЛЕЖКА · ${t.n} шт.`,300,44);
- c.fillStyle='#14261c';c.font='bold 46px sans-serif';c.fillText(money(t.ours),300,128);
- c.fillStyle=save>=0?'#16a34a':'#dc2626';c.fillRect(20,150,560,78);c.fillStyle='#fff';c.font='bold 36px sans-serif';c.fillText(t.n?(save>=0?`ЭКОНОМИЯ ${money(save)}`:`ДОРОЖЕ НА ${money(-save)}`):'пока пусто',300,202);
- c.fillStyle='#475569';c.font='bold 24px sans-serif';c.fillText(cartState.held?'курок сюда — список · по тележке — оставить':'курок по тележке — взять',300,270);cartScreen.tex.needsUpdate=true;
- const cart=shopping?shopping.getCart():{};let k=0;const m=new THREE.Matrix4(),col=new THREE.Color();
- catalog.forEach((p,pi)=>{for(let q=0;q<(cart[p.id]||0)&&k<60;q++,k++){const row=Math.floor(k/9),cell=k%9;m.makeTranslation(-.16+(cell%3)*.16,.48+row*.1,-.25+Math.floor(cell/3)*.24);cartItems.setMatrixAt(k,m);col.setHex(CART_COLS[pi%CART_COLS.length]);cartItems.setColorAt(k,col)}});
- cartItems.count=k;cartItems.instanceMatrix.needsUpdate=true;if(cartItems.instanceColor)cartItems.instanceColor.needsUpdate=true;
+ cartGoods.clear();const cart=shopping?shopping.getCart():{};let k=0;
+ for(const p of catalog){for(let q=0;q<(cart[p.id]||0)&&k<48;q++,k++){const src=productDisplays.byId.get(p.id);if(!src)continue;const m=new THREE.Mesh(src.geometry,src.material);const layer=Math.floor(k/12),cell=k%12;
+  m.position.set(-.15+(cell%3)*.15,CY+.06+layer*.11+(src.userData.height||.1)*.0,-.3+Math.floor(cell/3)*.19);m.rotation.y=(cell%2)*.3;m.scale.setScalar(.7);cartGoods.add(m);}}
+ if(cartPop.mesh.visible)drawCartPop();
 }
-function cartPick(hit){
- if(hit.object.userData.cartScreen&&cartState.held){if(renderer.xr.isPresenting){drawShopVR();placeShopVR(hit.point);}else document.getElementById('openShop')?.click();return;}
- cartState.held=!cartState.held;updateCart3D();
+function showCartPop(on){cartPop.mesh.visible=on;if(on){drawCartPop();cartState.popUntil=performance.now()+12000;}}
+function cartPick(hit){const part=hit.object.userData.cart;
+ if(part==='handle'){cartState.held=!cartState.held;cartHandle.material.color.setHex(cartState.held?0x16a34a:0xdc2626);return;}
+ if(part==='pop'){showCartPop(false);if(renderer.xr.isPresenting){drawShopVR();placeShopVR(hit.point);}else document.getElementById('openShop')?.click();return;}
+ showCartPop(!cartPop.mesh.visible);
 }
-const _ch=new THREE.Vector3(),_cf=new THREE.Vector3();
+const _ch=new THREE.Vector3(),_cf=new THREE.Vector3(),_cp=new THREE.Vector3();
 function cartTick(dt){
- cart3d.visible=W.scale.x>.95;if(!cartState.held||!cart3d.visible)return;
- camera.getWorldPosition(_ch);camera.getWorldDirection(_cf);_cf.y=0;if(_cf.lengthSq()<1e-6)return;_cf.normalize();
- const tx=_ch.x+_cf.x*.85,tz=_ch.z+_cf.z*.85,k=Math.min(1,dt*6);
- cart3d.position.x+=(tx-cart3d.position.x)*k;cart3d.position.z+=(tz-cart3d.position.z)*k;cart3d.position.y=0;
- const ty=Math.atan2(-_cf.x,-_cf.z);let d=ty-cart3d.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));cart3d.rotation.y+=d*k;
+ cart3d.visible=W.scale.x>.95;if(!cart3d.visible){cartPop.mesh.visible=false;return;}
+ camera.getWorldPosition(_ch);
+ if(cartState.held){camera.getWorldDirection(_cf);_cf.y=0;if(_cf.lengthSq()>1e-6){_cf.normalize();
+  const tx=_ch.x+_cf.x*.8,tz=_ch.z+_cf.z*.8,k=Math.min(1,dt*6);
+  cart3d.position.x+=(tx-cart3d.position.x)*k;cart3d.position.z+=(tz-cart3d.position.z)*k;cart3d.position.y=0;
+  const ty=Math.atan2(-_cf.x,-_cf.z);let d=ty-cart3d.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));cart3d.rotation.y+=d*k;}}
+ if(cartPop.mesh.visible){if(performance.now()>cartState.popUntil){cartPop.mesh.visible=false;return;}
+  _cp.set(0,1.32,0).applyMatrix4(cart3d.matrixWorld);cartPop.mesh.position.copy(_cp);cartPop.mesh.lookAt(_ch.x,_cp.y,_ch.z);}
 }
 updateCart3D();
-window.__magazin = { raycaster, productDisplays, selectProduct, singleCard, pressSingleCard, pickTargets, handlePick, camera, shopping, renderer, scene, shopVR, drawShopVR, pressShopVR, S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };
+window.__magazin = { penStart, penMove, pen, cardInk, cartPick, cart3d, cartParts, cartState, showCartPop, raycaster, productDisplays, selectProduct, singleCard, pressSingleCard, pickTargets, handlePick, camera, shopping, renderer, scene, shopVR, drawShopVR, pressShopVR, S, calcEconomics, refreshUI, canStandLocal, setCamMode, cameraRig, W, setWorldScale };
